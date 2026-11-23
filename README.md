@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Taskpad
 
-## Getting Started
+A sticky-note replacement for Windows 11: capture notes and tasks, track them through
+Not started → In progress → Waiting → Done, and keep reference notes, checklists and sketches.
 
-First, run the development server:
+- Data lives locally in `%APPDATA%\com.taskpad.app\data.db`. Nothing is uploaded.
+- Notes never leave your PC. The only network traffic is the update check.
+
+## Run in development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
+pnpm tauri dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Build an installer
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm tauri build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Output: `src-tauri/target/release/bundle/nsis/Taskpad_*_x64-setup.exe`
 
-## Learn More
+## Publish an update (Netlify)
 
-To learn more about Next.js, take a look at the following resources:
+1. Generate a signing key once: `pnpm tauri signer generate -w src-tauri/updater.key` (keep the private key and password safe).
+2. Set GitHub secrets: `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID`.
+3. Bump and tag: `node scripts/release.mjs 0.2.0 && git tag v0.2.0 && git push --tags`
+   — or run the workflow manually.
+4. GitHub Actions builds on Windows, stages the installer + signature + `latest.json` into `site/`, and deploys to Netlify.
+5. Installed copies check `https://taskpad-app.netlify.app/latest.json` on launch and every 6 hours, then offer to update.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+For a manual release without CI: `node scripts/release.mjs 0.2.0 --deploy`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Tips
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Dictation: press `Win + H` anywhere in Windows to dictate into any field in Taskpad.
+- Backups: Settings → Backup now (keeps the last 10 in `%APPDATA%\com.taskpad.app\backups`).
+- Export/import: Settings → Export/Import JSON (drawings are stored as strokes and survive).

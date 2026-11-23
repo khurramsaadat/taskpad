@@ -23,6 +23,7 @@
 # misc
 .DS_Store
 *.pem
+src-tauri/updater.key
 
 # debug
 npm-debug.log*
