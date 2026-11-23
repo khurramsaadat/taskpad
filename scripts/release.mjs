@@ -34,8 +34,10 @@ execSync("pnpm tauri build", { stdio: "inherit", cwd: root });
 // collect artifacts
 const bundleDir = path.join(root, "src-tauri", "target", "release", "bundle", "nsis");
 const files = fs.readdirSync(bundleDir);
-const exe = files.find((f) => f.endsWith("-setup.exe"));
-const sig = files.find((f) => f.endsWith(".sig"));
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
+const exe = files.find((f) => f.endsWith("-setup.exe") && f.includes(pkgVersion))
+  ?? files.filter((f) => f.endsWith("-setup.exe")).sort().pop();
+const sig = `${exe}.sig`;
 if (!exe || !sig) {
   console.error("Missing installer or signature in", bundleDir);
   process.exit(1);
@@ -56,7 +58,7 @@ const manifest = {
   platforms: {
     "windows-x86_64": {
       signature,
-      url: `https://taskpad-app.netlify.app/releases/${exe}`,
+      url: `https://taskpad-01.netlify.app/releases/${exe}`,
     },
   },
 };

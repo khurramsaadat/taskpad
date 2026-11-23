@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Taskpad",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.taskpad.app",
   "build": {
     "frontendDist": "../out",
@@ -13,7 +13,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQyRDY4QjdCNEJDMURDMzQKUldRMDNNRkxlNHZXUWtOTm13ME1SSDNRMjZ3NjZqYWNuMFdreXQ1cmJ6WW9sSmNpWG1aMVRJNTcK",
       "endpoints": [
-        "https://taskpad-app.netlify.app/latest.json"
+        "https://taskpad-01.netlify.app/latest.json"
       ]
     }
   },
@@ -21,8 +21,8 @@
     "windows": [
       {
         "title": "Taskpad",
-        "width": 800,
-        "height": 600,
+        "width": 1600,
+        "height": 1000,
         "resizable": true,
         "fullscreen": false
       }

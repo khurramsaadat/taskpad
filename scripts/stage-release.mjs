@@ -5,8 +5,9 @@ const root = process.cwd();
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const bundleDir = path.join(root, "src-tauri", "target", "release", "bundle", "nsis");
 const files = fs.readdirSync(bundleDir);
-const exe = files.find((f) => f.endsWith("-setup.exe"));
-const sigFile = files.find((f) => f.endsWith(".sig"));
+const exe = files.find((f) => f.endsWith("-setup.exe") && f.includes(pkg.version))
+  ?? files.filter((f) => f.endsWith("-setup.exe")).sort().pop();
+const sigFile = `${exe}.sig`;
 if (!exe || !sigFile) {
   console.error("Missing installer or signature");
   process.exit(1);
@@ -31,7 +32,7 @@ const manifest = {
   platforms: {
     "windows-x86_64": {
       signature,
-      url: `https://taskpad-app.netlify.app/releases/${exe}`,
+      url: `https://taskpad-01.netlify.app/releases/${exe}`,
     },
   },
 };

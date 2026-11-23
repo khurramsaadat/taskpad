@@ -28,7 +28,7 @@ Output: `src-tauri/target/release/bundle/nsis/Taskpad_*_x64-setup.exe`
 3. Bump and tag: `node scripts/release.mjs 0.2.0 && git tag v0.2.0 && git push --tags`
    — or run the workflow manually.
 4. GitHub Actions builds on Windows, stages the installer + signature + `latest.json` into `site/`, and deploys to Netlify.
-5. Installed copies check `https://taskpad-app.netlify.app/latest.json` on launch and every 6 hours, then offer to update.
+5. Installed copies check `https://taskpad-01.netlify.app/latest.json` on launch and every 6 hours, then offer to update.
 
 For a manual release without CI: `node scripts/release.mjs 0.2.0 --deploy`.
 

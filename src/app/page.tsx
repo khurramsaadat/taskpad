@@ -216,7 +216,7 @@ export default function Home() {
               <p className="text-[var(--color-muted)]">Nothing matches this filter.</p>
             )}
 
-            <div className="columns-1 gap-3 sm:columns-2 lg:columns-3 xl:columns-4">
+            <div className="columns-2 gap-3 md:columns-3 lg:columns-4 xl:columns-5 2xl:columns-6">
               {filtered.map((item) => (
                 <article
                   key={item.id}
