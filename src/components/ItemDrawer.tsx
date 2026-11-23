@@ -40,6 +40,7 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"edit" | "draw">("edit");
   const [drawing, setDrawing] = useState<string | null>(item.drawing);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const initialRef = useRef({
     title: item.title, body: item.body, track: item.kind === "task", status: item.status,
@@ -107,7 +108,7 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
   }
 
   function requestClose() {
-    if (dirty && !confirm("You have unsaved changes. Close anyway?")) return;
+    // changes auto-save on blur; just close
     onClose();
   }
 
@@ -150,9 +151,13 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
     onSaved();
   }
 
-  async function removeItem() {
-    if (!confirm(`Delete "${item.title}" permanently?`)) return;
+  function removeItem() {
+    setConfirmDelete(true);
+  }
+
+  async function doDelete() {
     await api.items.delete(item.id);
+    setConfirmDelete(false);
     onClose();
     onSaved();
   }
@@ -315,6 +320,19 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
           </div>
         </footer>
       </aside>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-[var(--color-card)] p-5 shadow-2xl">
+            <h2 className="mb-2 font-semibold">Delete this card?</h2>
+            <p className="mb-4 text-sm text-[var(--color-ink-soft)]">"{item.title}" will be removed permanently.</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setConfirmDelete(false)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Cancel</button>
+              <button onClick={doDelete} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white">Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

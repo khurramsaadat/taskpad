@@ -1,49 +1,96 @@
 import { invoke } from "@tauri-apps/api/core";
+import { browser } from "./browser-store";
 import type {
-  Item,
-  ItemFilter,
-  NewItem,
-  ItemPatch,
-  ChecklistItem,
-  Tag,
+  Item, ItemFilter, NewItem, ItemPatch, ChecklistItem, Tag, Template, NewTemplate,
 } from "./types";
+
+const isTauri =
+  typeof window !== "undefined" &&
+  ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
+
+function call<T>(name: string, args: Record<string, unknown>, fallback: () => T): Promise<T> {
+  if (isTauri) return invoke<T>(name, args);
+  return Promise.resolve().then(fallback);
+}
+
+export { isTauri };
 
 export const api = {
   drawings: {
     save: (id: number, drawingJson: string, thumbBase64: string) =>
-      invoke<void>("save_drawing", { id, drawingJson, thumbBase64 }),
-    clear: (id: number) => invoke<void>("clear_drawing", { id }),
+      call<void>("save_drawing", { id, drawingJson, thumbBase64 }, () => browser.drawings.save(id, drawingJson, thumbBase64)),
+    clear: (id: number) =>
+      call<void>("clear_drawing", { id }, () => browser.drawings.clear(id)),
   },
   items: {
-    list: (filter?: ItemFilter) => invoke<Item[]>("list_items", { filter: filter ?? null }),
-    get: (id: number) => invoke<Item>("get_item", { id }),
-    create: (input: NewItem) => invoke<Item>("create_item", { input }),
-    update: (id: number, patch: ItemPatch) => invoke<Item>("update_item", { id, patch }),
+    list: (filter?: ItemFilter) =>
+      call<Item[]>("list_items", { filter: filter ?? null }, () => browser.items.list(filter)),
+    get: (id: number) =>
+      call<Item>("get_item", { id }, () => browser.items.get(id)),
+    create: (input: NewItem) =>
+      call<Item>("create_item", { input }, () => browser.items.create(input)),
+    update: (id: number, patch: ItemPatch) =>
+      call<Item>("update_item", { id, patch }, () => browser.items.update(id, patch)),
     setStatus: (id: number, status: Item["status"] & string) =>
-      invoke<Item>("set_item_status", { id, status }),
-    complete: (id: number) => invoke<Item>("complete_item", { id }),
-    reopen: (id: number) => invoke<Item>("reopen_item", { id }),
-    pin: (id: number, pinned: boolean) => invoke<Item>("pin_item", { id, pinned }),
-    archive: (id: number) => invoke<Item>("archive_item", { id }),
-    delete: (id: number) => invoke<void>("delete_item", { id }),
+      call<Item>("set_item_status", { id, status }, () => browser.items.setStatus(id, status)),
+    complete: (id: number) =>
+      call<Item>("complete_item", { id }, () => browser.items.complete(id)),
+    reopen: (id: number) =>
+      call<Item>("reopen_item", { id }, () => browser.items.reopen(id)),
+    pin: (id: number, pinned: boolean) =>
+      call<Item>("pin_item", { id, pinned }, () => browser.items.pin(id, pinned)),
+    archive: (id: number) =>
+      call<Item>("archive_item", { id }, () => browser.items.archive(id)),
+    delete: (id: number) =>
+      call<void>("delete_item", { id }, () => browser.items.delete(id)),
     reorder: (id: number, beforeId: number | null, status?: string) =>
-      invoke<void>("reorder_item", { id, status: status ?? null, beforeId }),
+      call<void>("reorder_item", { id, status: status ?? null, beforeId }, () => browser.items.reorder(id, beforeId, status)),
   },
   checklists: {
-    list: (itemId: number) => invoke<ChecklistItem[]>("list_checklist_items", { itemId }),
+    list: (itemId: number) =>
+      call<ChecklistItem[]>("list_checklist_items", { itemId }, () => browser.checklists.list(itemId)),
     add: (itemId: number, title: string) =>
-      invoke<ChecklistItem>("add_checklist_item", { itemId, title }),
-    toggle: (id: number) => invoke<void>("toggle_checklist_item", { id }),
+      call<ChecklistItem>("add_checklist_item", { itemId, title }, () => browser.checklists.add(itemId, title)),
+    toggle: (id: number) =>
+      call<void>("toggle_checklist_item", { id }, () => browser.checklists.toggle(id)),
     rename: (id: number, title: string) =>
-      invoke<void>("rename_checklist_item", { id, title }),
-    delete: (id: number) => invoke<void>("delete_checklist_item", { id }),
+      call<void>("rename_checklist_item", { id, title }, () => browser.checklists.rename(id, title)),
+    delete: (id: number) =>
+      call<void>("delete_checklist_item", { id }, () => browser.checklists.delete(id)),
   },
   tags: {
-    list: () => invoke<Tag[]>("list_tags"),
+    list: () => call<Tag[]>("list_tags", {}, () => browser.tags.list()),
     create: (name: string, color?: string) =>
-      invoke<Tag>("create_tag", { name, color: color ?? null }),
+      call<Tag>("create_tag", { name, color: color ?? null }, () => browser.tags.create(name, color)),
     setForItem: (itemId: number, tagIds: number[]) =>
-      invoke<void>("set_item_tags", { itemId, tagIds }),
-    forItem: (itemId: number) => invoke<Tag[]>("item_tags", { itemId }),
+      call<void>("set_item_tags", { itemId, tagIds }, () => browser.tags.setForItem(itemId, tagIds)),
+    forItem: (itemId: number) =>
+      call<Tag[]>("item_tags", { itemId }, () => browser.tags.forItem(itemId)),
+  },
+  templates: {
+    list: () =>
+      call<Template[]>("list_templates", {}, () => browser.templates.list()),
+    upsert: (input: NewTemplate) =>
+      call<Template>("upsert_template", { input }, () => browser.templates.upsert(input)),
+    setActive: (id: number, active: boolean) =>
+      call<void>("set_template_active", { id, active }, () => browser.templates.setActive(id, active)),
+    delete: (id: number) =>
+      call<void>("delete_template", { id }, () => browser.templates.delete(id)),
+    generate: () =>
+      call<number>("generate_recurring", {}, () => browser.templates.generate()),
+  },
+  data: {
+    exportTo: (path: string) =>
+      call<number>("export_json", { path }, () => { window.localStorage.setItem("taskpad.lastExport", browser.data.export()); return 0; }),
+    importFrom: (path: string, mode: "merge" | "replace") =>
+      call<number>("import_json", { path, mode }, () => 0),
+    export: () =>
+      call<string>("export_json", {}, () => browser.data.export()),
+    import: (json: string, mode: "merge" | "replace") =>
+      call<number>("import_json", { json, mode }, () => browser.data.import(json, mode)),
+    backup: () =>
+      call<string>("backup_now", {}, () => browser.data.backup()),
+    openFolder: () =>
+      call<void>("open_data_folder", {}, () => browser.data.openFolder()),
   },
 };

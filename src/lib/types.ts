@@ -82,3 +82,38 @@ export interface Tag {
   name: string;
   color: string | null;
 }
+
+export interface Template {
+  id: number;
+  title: string;
+  body: string;
+  repeatKind: string;
+  repeatN: number;
+  weekdayMask: number;
+  dueTime: string | null;
+  active: boolean;
+  lastGeneratedOn: string | null;
+  createdAt: number;
+}
+
+export interface NewTemplate {
+  id?: number;
+  title: string;
+  body?: string;
+  repeatKind: string;
+  repeatN?: number;
+  weekdayMask?: number;
+  dueTime?: string;
+  active?: boolean;
+}
+
+export interface ExportBundle {
+  version: number;
+  exportedAt: number;
+  items: Item[];
+  checklists: ChecklistItem[];
+  tags: Tag[];
+  itemTags: Array<[number, number]>;
+  templates: Template[];
+  settings: Array<[string, string]>;
+}

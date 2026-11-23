@@ -28,6 +28,9 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Item | null>(null);
   const [archived, setArchived] = useState<Item[]>([]);
+  const [captureKind, setCaptureKind] = useState<"note" | "task" | null>(null);
+  const [captureTitle, setCaptureTitle] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Item | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -79,17 +82,24 @@ export default function Home() {
     return items.filter((i) => i.kind === "note" && i.createdAt < cutoff);
   }, [items]);
 
-  async function addNote() {
-    const title = prompt("Note title")?.trim();
-    if (!title) return;
-    await api.items.create({ kind: "note", title, body: "" });
+  function openCapture(kind: "note" | "task") {
+    setCaptureTitle("");
+    setCaptureKind(kind);
+  }
+
+  async function submitCapture() {
+    const title = captureTitle.trim();
+    if (!title || !captureKind) return;
+    await api.items.create({ kind: captureKind, title, body: "", status: captureKind === "task" ? "todo" : undefined });
+    setCaptureKind(null);
+    setCaptureTitle("");
     await refresh();
   }
 
-  async function addTask() {
-    const title = prompt("Task title")?.trim();
-    if (!title) return;
-    await api.items.create({ kind: "task", title, body: "", status: "todo" });
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    await api.items.delete(deleteTarget.id);
+    setDeleteTarget(null);
     await refresh();
   }
 
@@ -106,10 +116,8 @@ export default function Home() {
     await refresh();
   }
 
-  async function remove(item: Item) {
-    if (!confirm(`Delete "${item.title}"?`)) return;
-    await api.items.delete(item.id);
-    await refresh();
+  function remove(item: Item) {
+    setDeleteTarget(item);
   }
 
   async function unarchive(item: Item) {
@@ -143,10 +151,10 @@ export default function Home() {
           className="ml-2 w-48 rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-status-progress)]"
         />
         <div className="ml-auto flex gap-2">
-          <button onClick={addNote} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)]">
+          <button onClick={() => openCapture("note")} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)]">
             + Note
           </button>
-          <button onClick={addTask} className="rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-1.5 text-sm font-medium">
+          <button onClick={() => openCapture("task")} className="rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-1.5 text-sm font-medium">
             + Task
           </button>
         </div>
@@ -291,7 +299,7 @@ export default function Home() {
 
         {view === "templates" && <Templates onChanged={refresh} />}
 
-        {view === "settings" && <Settings />}
+        {view === "settings" && <Settings onChanged={refresh} />}
 
         {archived.length > 0 && (
           <details className="mt-6">
@@ -316,6 +324,39 @@ export default function Home() {
           onClose={() => setEditing(null)}
           onSaved={() => { refresh(); }}
         />
+      )}
+
+      {captureKind && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-[var(--color-card)] p-5 shadow-2xl">
+            <h2 className="mb-3 font-semibold">New {captureKind}</h2>
+            <input
+              autoFocus
+              value={captureTitle}
+              onChange={(e) => setCaptureTitle(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") submitCapture(); }}
+              placeholder="Title…"
+              className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] px-3 py-2 text-sm outline-none focus:border-[var(--color-status-progress)]"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button onClick={() => setCaptureKind(null)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Cancel</button>
+              <button onClick={submitCapture} disabled={!captureTitle.trim()} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)] disabled:opacity-50">Add</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-[var(--color-card)] p-5 shadow-2xl">
+            <h2 className="mb-2 font-semibold">Delete this card?</h2>
+            <p className="mb-4 text-sm text-[var(--color-ink-soft)]">"{deleteTarget.title}" will be removed permanently.</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setDeleteTarget(null)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Cancel</button>
+              <button onClick={confirmDelete} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white">Delete</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "exported_at": 1795447000000,
+  "items": [
+    { "id": 9001, "kind": "task", "title": "Imported from desktop", "body": "Snake_case test", "status": "in_progress", "stage": null, "waiting_on": "Ahmed", "location": null, "priority": 1, "due_on": "2026-12-01", "follow_up_on": null, "follow_up_note": null, "notified_on": null, "pinned": 0, "drawing": null, "completed_at": null, "archived_at": null, "template_id": null, "occurrence_on": null, "sort_order": 0, "created_at": 1795447000000, "updated_at": 1795447000000 }
+  ],
+  "checklists": [
+    { "id": 9002, "item_id": 9001, "title": "Step one", "done": 0, "sort_order": 0 }
+  ],
+  "tags": [{ "id": 91, "name": "imported", "color": null }],
+  "item_tags": [[9001, 91]],
+  "templates": [],
+  "settings": []
+}

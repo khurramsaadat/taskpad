@@ -2,20 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/tauri";
-import type { Item } from "@/lib/types";
-
-interface Template {
-  id: number;
-  title: string;
-  body: string;
-  repeatKind: string;
-  repeatN: number;
-  weekdayMask: number;
-  dueTime: string | null;
-  active: boolean;
-  lastGeneratedOn: string | null;
-  createdAt: number;
-}
+import type { Template } from "@/lib/types";
 
 export default function Templates({ onChanged }: { onChanged: () => void }) {
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -23,55 +10,43 @@ export default function Templates({ onChanged }: { onChanged: () => void }) {
   const [kind, setKind] = useState("daily");
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const mod = await import("@tauri-apps/api/core");
-        const t = await mod.invoke<Template[]>("list_templates");
-        setTemplates(t);
-      } catch (e) {
-        setError(String(e));
-      }
-    })();
-  }, []);
+  async function refresh() {
+    try {
+      setTemplates(await api.templates.list());
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  useEffect(() => { refresh(); }, []);
 
   async function add() {
     const t = title.trim();
     if (!t) return;
     try {
-      const mod = await import("@tauri-apps/api/core");
-      await mod.invoke("upsert_template", {
-        input: { title: t, repeatKind: kind, repeatN: 1, weekdayMask: 127, active: true },
-      });
+      await api.templates.upsert({ title: t, repeatKind: kind, repeatN: 1, weekdayMask: 127, active: true });
       setTitle("");
-      const list = await mod.invoke<Template[]>("list_templates");
-      setTemplates(list);
+      await refresh();
       onChanged();
     } catch (e) {
       setError(String(e));
     }
   }
 
-  async function toggle(id: number, active: boolean) {
-    const mod = await import("@tauri-apps/api/core");
-    await mod.invoke("set_template_active", { id, active });
-    const list = await mod.invoke<Template[]>("list_templates");
-    setTemplates(list);
+  async function toggle(t: Template) {
+    await api.templates.setActive(t.id, !t.active);
+    await refresh();
   }
 
   async function remove(id: number) {
-    if (!confirm("Delete this recurring template? Past tasks stay.")) return;
-    const mod = await import("@tauri-apps/api/core");
-    await mod.invoke("delete_template", { id });
-    const list = await mod.invoke<Template[]>("list_templates");
-    setTemplates(list);
+    await api.templates.delete(id);
+    await refresh();
   }
 
   async function generate() {
-    const mod = await import("@tauri-apps/api/core");
-    const n = await mod.invoke<number>("generate_recurring");
+    const n = await api.templates.generate();
+    setError(`Generated ${n} recurring task(s) for today.`);
     onChanged();
-    alert(`Generated ${n} recurring task(s) for today.`);
   }
 
   return (
@@ -113,7 +88,7 @@ export default function Templates({ onChanged }: { onChanged: () => void }) {
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => toggle(t.id, !t.active)} className="text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)]">
+              <button onClick={() => toggle(t)} className="text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)]">
                 {t.active ? "Pause" : "Resume"}
               </button>
               <button onClick={() => remove(t.id)} className="text-xs text-[var(--color-muted)] hover:text-red-500">
