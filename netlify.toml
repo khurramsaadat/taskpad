@@ -1,5 +1,5 @@
 [build]
-  command = "pnpm build"
+  command = "pnpm build && node scripts/copy-site.mjs"
   publish = "out"
 
 [build.environment]
