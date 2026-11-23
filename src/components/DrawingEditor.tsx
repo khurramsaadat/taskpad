@@ -215,13 +215,25 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved }: 
     if (!drawing || !currentRef.current) return;
     const o = currentRef.current;
     if (o.type === "stroke" && o.tool === "eraser") {
-      // erase strokes whose points are near
       const threshold = o.size * 2 + 6;
+      const near = (px: number, py: number) =>
+        o.points.some((q) => Math.hypot(px - q.x, py - q.y) < threshold);
       const remaining = objects.filter((obj) => {
-        if (obj.type !== "stroke") return true;
-        return !obj.points.some((p) => {
-          return o.points.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < threshold);
-        });
+        if (obj.type === "stroke") {
+          return !obj.points.some((p) => near(p.x, p.y));
+        }
+        if (obj.type === "shape") {
+          // check if any corner or midpoint is near
+          const pts = [
+            [obj.x1, obj.y1], [obj.x2, obj.y2],
+            [(obj.x1 + obj.x2) / 2, (obj.y1 + obj.y2) / 2],
+          ];
+          return !pts.some(([x, y]) => near(x, y));
+        }
+        if (obj.type === "text") {
+          return !near(obj.x, obj.y);
+        }
+        return true;
       });
       setObjects(remaining);
     } else if (o.type === "stroke" && o.points.length > 1) {

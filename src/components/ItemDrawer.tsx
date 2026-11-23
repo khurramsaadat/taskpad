@@ -23,7 +23,7 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
   const [title, setTitle] = useState(item.title);
   const [body, setBody] = useState(item.body);
   const [track, setTrack] = useState(item.kind === "task");
-  const [status, setStatus] = useState<ItemStatus | null>(item.status);
+  const [status, setStatus] = useState<ItemStatus | null>(item.status ?? (item.kind === "task" ? "todo" : null));
   const [stage, setStage] = useState(item.stage ?? "");
   const [waitingOn, setWaitingOn] = useState(item.waitingOn ?? "");
   const [location, setLocation] = useState(item.location ?? "");
@@ -74,10 +74,12 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
     setSaving(true);
     setError(null);
     try {
-      if (track && item.kind === "note" && status) {
-        await api.items.setStatus(item.id, status);
+      if (track && item.kind === "note") {
+        await api.items.setStatus(item.id, status ?? "todo");
       } else if (track && item.kind === "task" && status && status !== item.status) {
         await api.items.setStatus(item.id, status);
+      } else if (!track && item.kind === "task") {
+        await api.items.update(item.id, { kind: "note" });
       }
       await api.items.update(item.id, {
         title,
@@ -197,7 +199,7 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
 
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={track} onChange={(e) => setTrack(e.target.checked)} className="h-4 w-4" />
+                <input type="checkbox" checked={track} onChange={(e) => { setTrack(e.target.checked); if (e.target.checked && !status) setStatus("todo"); }} className="h-4 w-4" />
                 Track as task
               </label>
               <label className="flex items-center gap-2 text-sm">

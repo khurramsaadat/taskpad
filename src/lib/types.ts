@@ -47,6 +47,7 @@ export interface NewItem {
 export interface ItemPatch {
   title?: string;
   body?: string;
+  kind?: "task" | "note";
   status?: ItemStatus;
   stage?: string | null;
   waitingOn?: string | null;

@@ -108,7 +108,14 @@ export default function Board({ items, onOpen, onChanged }: Props) {
     const overItem = tasks.find((i) => i.id === over.id);
     if (overItem) targetStatus = overItem.status;
     else if (COLUMNS.some((c) => c.status === over.id)) targetStatus = over.id as ItemStatus;
-    if (!targetStatus || targetStatus === activeItem.status) return;
+    if (!targetStatus) return;
+    if (targetStatus === activeItem.status) {
+      // reorder within same column
+      const beforeId = overItem ? overItem.id : null;
+      await api.items.reorder(activeItem.id, beforeId, targetStatus);
+      onChanged();
+      return;
+    }
     await api.items.setStatus(activeItem.id, targetStatus);
     onChanged();
   }

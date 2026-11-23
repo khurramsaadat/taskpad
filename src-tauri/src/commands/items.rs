@@ -93,7 +93,7 @@ pub fn list_items(db: State<'_, Db>, filter: Option<ItemFilter>) -> Result<Vec<I
     if f.view.as_deref() == Some("today") {
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         sql.push_str(" AND ( (kind='task' AND status IN ('todo','in_progress','waiting') AND (due_on IS NULL OR due_on <= ?)) \
-                      OR (due_on IS NOT NULL AND due_on <= ? AND due_on >= date(?, '-14 days')) \
+                      OR (due_on IS NOT NULL AND due_on <= ? AND due_on >= date(?, '-14 days') AND status != 'done') \
                       OR (follow_up_on IS NOT NULL AND follow_up_on <= ?) )");
         args.push(Box::new(today.clone()));
         args.push(Box::new(today.clone()));
@@ -180,6 +180,14 @@ pub fn update_item(db: State<'_, Db>, id: i64, patch: ItemPatch) -> Result<Item,
     let mut values: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 
     // title
+    if let Some(v) = patch.kind {
+        sets.push("kind = ?");
+        values.push(Box::new(v.clone()));
+        if v == "note" {
+            sets.push("status = NULL");
+            sets.push("completed_at = NULL");
+        }
+    }
     if let Some(v) = patch.title {
         sets.push("title = ?");
         values.push(Box::new(v));
@@ -223,6 +231,8 @@ pub fn update_item(db: State<'_, Db>, id: i64, patch: ItemPatch) -> Result<Item,
     if let Some(v) = patch.status {
         sets.push("status = ?");
         values.push(Box::new(v));
+        // promote a note to a task when a status is assigned
+        sets.push("kind = CASE WHEN kind = 'note' THEN 'task' ELSE kind END");
     }
     if let Some(archived) = patch.archived {
         if archived {

@@ -38,6 +38,36 @@ pub fn run() {
             }
             let db = db::init_db(app.handle())?;
             let _ = commands::templates::generate(&db);
+
+            // read settings before moving db
+            let close_to_tray = {
+                let conn = db.0.lock().unwrap();
+                conn.query_row(
+                    "SELECT value FROM settings WHERE key = 'close_to_tray'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .unwrap_or_else(|_| "true".to_string())
+                    == "true"
+            };
+            let start_with_windows = {
+                let conn = db.0.lock().unwrap();
+                conn.query_row(
+                    "SELECT value FROM settings WHERE key = 'start_with_windows'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .unwrap_or_else(|_| "false".to_string())
+                    == "true"
+            };
+            if start_with_windows {
+                use tauri_plugin_autostart::ManagerExt;
+                let _ = app.autolaunch().enable();
+            } else {
+                use tauri_plugin_autostart::ManagerExt;
+                let _ = app.autolaunch().disable();
+            }
+
             app.manage(db);
 
             // tray
@@ -92,14 +122,11 @@ pub fn run() {
                 tray::refresh_counts(&handle);
             });
 
-            // close-to-tray: intercept close
             if let Some(w) = app.get_webview_window("main") {
                 let w2 = w.clone();
                 w.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                        // check setting
-                        let hide = true; // default close-to-tray on
-                        if hide {
+                        if close_to_tray {
                             api.prevent_close();
                             let _ = w2.hide();
                         }

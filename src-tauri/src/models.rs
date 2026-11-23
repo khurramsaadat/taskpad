@@ -51,6 +51,7 @@ pub struct NewItem {
 pub struct ItemPatch {
     pub title: Option<String>,
     pub body: Option<String>,
+    pub kind: Option<String>,
     pub status: Option<String>,
     pub stage: Option<Option<String>>,
     pub waiting_on: Option<Option<String>>,

@@ -76,7 +76,7 @@ export default function Home() {
 
   const staleNotes = useMemo(() => {
     const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
-    return items.filter((i) => i.kind === "note" && i.updatedAt < cutoff);
+    return items.filter((i) => i.kind === "note" && i.createdAt < cutoff);
   }, [items]);
 
   async function addNote() {
@@ -238,7 +238,7 @@ export default function Home() {
                         ☑ {item.checklistCount}
                       </span>
                     )}
-                    <button onClick={() => togglePin(item)} className="ml-auto text-xs text-[var(--color-muted)] opacity-0 transition hover:text-[var(--color-ink)] group-hover:opacity-100" title="Pin">
+                    <button onClick={() => togglePin(item)} className="ml-auto text-xs text-[var(--color-muted)] opacity-60 transition hover:text-[var(--color-ink)] group-hover:opacity-100 focus:opacity-100" title="Pin">
                       📌
                     </button>
                   </div>
@@ -271,7 +271,7 @@ export default function Home() {
                         Advance →
                       </button>
                     )}
-                    <button onClick={() => remove(item)} className="ml-auto text-[var(--color-muted)] opacity-0 transition hover:text-red-500 group-hover:opacity-100">
+                    <button onClick={() => remove(item)} className="ml-auto text-[var(--color-muted)] opacity-60 transition hover:text-red-500 group-hover:opacity-100 focus:opacity-100">
                       Delete
                     </button>
                   </div>
