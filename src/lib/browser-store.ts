@@ -341,6 +341,27 @@ export const browser = {
     },
   },
 
+  settings: {
+    all(): Record<string, string> {
+      return { ...load().settings };
+    },
+    set(key: string, value: string): void {
+      const s = load();
+      s.settings[key] = value;
+      save(s);
+    },
+    reset(): void {
+      const s = load();
+      s.settings = {
+        close_to_tray: "true", start_with_windows: "false", notifications: "true",
+        archiveNudge: "true", autoUpdateCheck: "true", showWhatsNew: "true",
+        globalHotkey: "true", undoEnabled: "true", markdownBody: "true",
+        dailyNotes: "false", openDailyNote: "false", dueLeadDays: "14", noteReviewDays: "60",
+      };
+      save(s);
+    },
+  },
+
   data: {
     // Export in the SAME snake_case shape the Rust/desktop app uses.
     export(): string {

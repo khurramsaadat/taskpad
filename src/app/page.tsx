@@ -6,7 +6,7 @@ import type { Item, ItemStatus } from "@/lib/types";
 import { parseCapture, PRIORITY_LABEL, PRIORITY_COLOR, parsePriority } from "@/lib/priority";
 import { STATUS_CYCLE, STATUS_LABEL } from "@/lib/labels";
 import { renderMarkdown } from "@/lib/markdown";
-import { getSetting } from "@/lib/settings";
+import { getSetting, setSetting } from "@/lib/settings";
 import ItemDrawer from "@/components/ItemDrawer";
 import Board from "@/components/Board";
 import Today from "@/components/Today";
@@ -31,6 +31,8 @@ export default function Home() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [markdownBody, setMarkdownBody] = useState(getSetting("markdownBody", "true") === "true");
+  const [settingsVersion, setSettingsVersion] = useState(0);
+  const [whatsNew, setWhatsNew] = useState(false);
   const [smart, setSmart] = useState<string | null>(null);
   const [tags, setTags] = useState<import("@/lib/types").Tag[]>([]);
 
@@ -118,10 +120,12 @@ export default function Home() {
 
   const pinnedItems = useMemo(() => items.filter((i) => i.pinned), [items]);
 
+  const archiveNudge = getSetting("archiveNudge", "true") === "true";
   const staleNotes = useMemo(() => {
+    if (!archiveNudge) return [];
     const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
     return items.filter((i) => i.kind === "note" && i.createdAt < cutoff);
-  }, [items]);
+  }, [items, archiveNudge, settingsVersion]);
 
   function openCapture(kind: "note" | "task") {
     setCaptureTitle("");
@@ -175,11 +179,38 @@ export default function Home() {
     const d = new Date();
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     if (items.some((i) => i.kind === "note" && i.title === today)) return;
-    api.items.create({ kind: "note", title: today, body: "# " + today + "\n\n- " }).then(() => refresh()).catch(() => {});
+    api.items.create({ kind: "note", title: today, body: "# " + today + "\n\n- " }).then((created) => {
+      if (getSetting("openDailyNote", "false") === "true") setEditing(created);
+      refresh();
+    }).catch(() => {});
   }, [items, refresh]);
 
   useEffect(() => {
-    const update = () => setMarkdownBody(getSetting("markdownBody", "true") === "true");
+    if (!isTauri || getSetting("autoUpdateCheck", "true") !== "true") return;
+    (async () => {
+      try {
+        const { check } = await import("@tauri-apps/plugin-updater");
+        const u = await check();
+        if (u) setToast(`Update ${u.version} available — open Settings to install.`);
+      } catch {
+        // offline or endpoint down — silent
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (getSetting("showWhatsNew", "true") !== "true") return;
+    const seen = getSetting("whatsNewSeen", "");
+    if (seen === "0.3.0") return;
+    setWhatsNew(true);
+    setSetting("whatsNewSeen", "0.3.0");
+  }, []);
+
+  useEffect(() => {
+    const update = () => {
+      setMarkdownBody(getSetting("markdownBody", "true") === "true");
+      setSettingsVersion((v) => v + 1);
+    };
     window.addEventListener("storage", update);
     window.addEventListener("taskpad-settings", update);
     return () => {
@@ -529,6 +560,22 @@ export default function Home() {
           onSetView={(v) => setView(v as typeof view)}
           onCheckUpdates={checkUpdates}
         />
+      )}
+
+      {whatsNew && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[var(--color-card)] p-5 shadow-2xl">
+            <h2 className="mb-1 text-lg font-bold">What's new in 0.3.0</h2>
+            <p className="mb-3 text-xs text-[var(--color-muted)]">Shown once. Turn this off in Settings → Features.</p>
+            <ul className="mb-4 space-y-1 text-sm text-[var(--color-ink-soft)]">
+              <li>• Command palette (Ctrl+K) and natural-language capture</li>
+              <li>• Priority levels and smart lists</li>
+              <li>• Daily notes, version history and markdown-lite</li>
+              <li>• Contexts (@) and spaces (+)</li>
+            </ul>
+            <button onClick={() => setWhatsNew(false)} className="w-full rounded-lg bg-[var(--color-ink)] px-3 py-2 text-sm font-medium text-[var(--color-paper)]">Got it</button>
+          </div>
+        </div>
       )}
 
       {toast && (

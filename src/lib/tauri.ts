@@ -81,6 +81,14 @@ export const api = {
     generate: () =>
       call<number>("generate_recurring", {}, () => browser.templates.generate()),
   },
+  settings: {
+    all: () =>
+      call<Record<string, string>>("get_settings", {}, () => browser.settings.all()),
+    set: (key: string, value: string) =>
+      call<void>("set_setting", { key, value }, () => browser.settings.set(key, value)),
+    reset: () =>
+      call<void>("reset_settings", {}, () => browser.settings.reset()),
+  },
   data: {
     exportTo: (path: string) =>
       call<number>("export_json", { path }, () => { window.localStorage.setItem("taskpad.lastExport", browser.data.export()); return 0; }),

@@ -60,6 +60,16 @@ pub fn run() {
                 .unwrap_or_else(|_| "false".to_string())
                     == "true"
             };
+            let global_hotkey = {
+                let conn = db.0.lock().unwrap();
+                conn.query_row(
+                    "SELECT value FROM settings WHERE key = 'globalHotkey'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .unwrap_or_else(|_| "true".to_string())
+                    == "true"
+            };
             if start_with_windows {
                 use tauri_plugin_autostart::ManagerExt;
                 let _ = app.autolaunch().enable();
@@ -73,14 +83,16 @@ pub fn run() {
             // tray
             let _ = tray::setup_tray(app.handle());
 
-            // global shortcut
-            use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
-            let shortcut: Shortcut = "Ctrl+Alt+N".parse().unwrap();
-            let _ = app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
-                if event.state == ShortcutState::Pressed {
-                    quick_capture::toggle(app);
-                }
-            });
+            // global shortcut (opt-in via settings)
+            if global_hotkey {
+                use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+                let shortcut: Shortcut = "Ctrl+Alt+N".parse().unwrap();
+                let _ = app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
+                    if event.state == ShortcutState::Pressed {
+                        quick_capture::toggle(app);
+                    }
+                });
+            }
 
             // reminder ticker
             let handle = app.handle().clone();
@@ -104,12 +116,22 @@ pub fn run() {
                             .filter_map(|r| r.ok())
                             .collect()
                     };
+                    let notifications_enabled: bool = conn
+                        .query_row(
+                            "SELECT value FROM settings WHERE key = 'notifications'",
+                            [],
+                            |r| r.get::<_, String>(0),
+                        )
+                        .map(|v| v == "true")
+                        .unwrap_or(true);
                     for (id, title) in rows {
-                        let _ = tauri_plugin_notification::NotificationExt::notification(&handle)
-                            .builder()
-                            .title("Taskpad")
-                            .body(format!("Follow up: {}", title))
-                            .show();
+                        if notifications_enabled {
+                            let _ = tauri_plugin_notification::NotificationExt::notification(&handle)
+                                .builder()
+                                .title("Taskpad")
+                                .body(format!("Follow up: {}", title))
+                                .show();
+                        }
                         let _ = conn.execute(
                             "UPDATE items SET notified_on = ?1 WHERE id = ?2",
                             rusqlite::params![today, id],
@@ -165,6 +187,9 @@ pub fn run() {
             commands::templates::generate_recurring,
             commands::drawings::save_drawing,
             commands::drawings::clear_drawing,
+            commands::settings::get_settings,
+            commands::settings::set_setting,
+            commands::settings::reset_settings,
             commands::data::export_json,
             commands::data::import_json,
             commands::data::backup_now,
