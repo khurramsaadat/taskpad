@@ -540,8 +540,6 @@ export default function Home() {
       {editing && (
         <ItemDrawer
           item={editing}
-          allItems={items}
-          onOpenItem={setEditing}
           onClose={() => setEditing(null)}
           onSaved={() => { refresh(); }}
           scale={uiScale}
