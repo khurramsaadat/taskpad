@@ -107,6 +107,16 @@ export interface NewTemplate {
   active?: boolean;
 }
 
+export interface ItemEvent {
+  id: number;
+  itemId: number;
+  kind: string;
+  fromValue: string | null;
+  toValue: string | null;
+  body: string | null;
+  at: number;
+}
+
 export interface ExportBundle {
   version: number;
   exportedAt: number;

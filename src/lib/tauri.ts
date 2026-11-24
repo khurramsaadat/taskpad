@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { browser } from "./browser-store";
 import type {
-  Item, ItemFilter, NewItem, ItemPatch, ChecklistItem, Tag, Template, NewTemplate,
+  Item, ItemFilter, NewItem, ItemPatch, ChecklistItem, Tag, Template, NewTemplate, ItemEvent,
 } from "./types";
 
 const isTauri =
@@ -27,6 +27,8 @@ export const api = {
       call<Item[]>("list_items", { filter: filter ?? null }, () => browser.items.list(filter)),
     get: (id: number) =>
       call<Item>("get_item", { id }, () => browser.items.get(id)),
+    events: (itemId: number) =>
+      call<ItemEvent[]>("list_item_events", { itemId }, () => browser.items.events(itemId)),
     create: (input: NewItem) =>
       call<Item>("create_item", { input }, () => browser.items.create(input)),
     update: (id: number, patch: ItemPatch) =>

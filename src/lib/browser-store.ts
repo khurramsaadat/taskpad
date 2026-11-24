@@ -3,7 +3,7 @@
 
 import type {
   Item, ItemFilter, NewItem, ItemPatch, ChecklistItem, Tag,
-  Template, NewTemplate, ExportBundle,
+  Template, NewTemplate, ExportBundle, ItemEvent,
 } from "./types";
 
 const KEY = "taskpad.browser.v1";
@@ -15,6 +15,7 @@ interface State {
   itemTags: Array<[number, number]>;
   templates: Template[];
   settings: Record<string, string>;
+  events: ItemEvent[];
   nextId: number;
 }
 
@@ -42,7 +43,7 @@ function makeItem(p: Partial<Item> & { title: string }): Item {
 
 function seed(): State {
   const s: State = {
-    items: [], checklists: [], tags: [], itemTags: [], templates: [], settings: {}, nextId: 100,
+    items: [], checklists: [], tags: [], itemTags: [], templates: [], settings: {}, events: [], nextId: 100,
   };
   const add = (p: Partial<Item> & { title: string }) => {
     const it = makeItem(p);
@@ -111,6 +112,10 @@ function save(s: State) {
 
 function uid(s: State) { return s.nextId++; }
 function touch(it: Item) { it.updatedAt = now(); return it; }
+function log(s: State, itemId: number, kind: string, from?: string | null, to?: string | null, body?: string | null) {
+  s.events.push({ id: s.nextId++, itemId, kind, fromValue: from ?? null, toValue: to ?? null, body: body ?? null, at: now() });
+  if (s.events.length > 2000) s.events.splice(0, s.events.length - 2000);
+}
 function withCounts(s: State, it: Item): Item {
   it.checklistCount = s.checklists.filter((c) => c.itemId === it.id).length;
   return it;
@@ -161,11 +166,15 @@ export const browser = {
       if (!it) throw new Error(`item ${id} not found`);
       return withCounts(s, it);
     },
+    events(itemId: number): ItemEvent[] {
+      return load().events.filter((e) => e.itemId === itemId).sort((a, b) => b.at - a.at);
+    },
     create(input: NewItem): Item {
       const s = load();
       const it = makeItem({ ...input, kind: input.kind ?? "note" } as Partial<Item> & { title: string });
       it.id = uid(s);
       s.items.push(it);
+      log(s, it.id, "created", null, it.title);
       save(s);
       return withCounts(s, it);
     },
@@ -186,6 +195,7 @@ export const browser = {
           else if (!it.status) it.status = "todo";
         } else (it as unknown as Record<string, unknown>)[k === "waitingOn" ? "waitingOn" : k] = v;
       });
+      log(s, id, "note", "edited", patch.title ?? patch.body ?? "card");
       touch(it);
       save(s);
       return withCounts(s, it);
@@ -193,10 +203,12 @@ export const browser = {
     setStatus(id: number, status: Item["status"]): Item {
       const s = load();
       const it = s.items.find((i) => i.id === id)!;
+      const old = it.status;
       if (it.kind === "note") it.kind = "task";
       it.status = status;
       it.completedAt = status === "done" ? now() : null;
       if (status === "done") it.followUpOn = null;
+      log(s, id, status === "done" ? "completed" : "status", old, status);
       touch(it);
       save(s);
       return withCounts(s, it);
@@ -410,7 +422,7 @@ export const browser = {
       });
 
       const s = mode === "replace"
-        ? { items: [], checklists: [], tags: [], itemTags: [], templates: [], settings: {}, nextId: 100 } as State
+        ? { items: [], checklists: [], tags: [], itemTags: [], templates: [], settings: {}, events: [], nextId: 100 } as State
         : load();
       arr("tags").forEach((t) => {
         const tag: Tag = { id: Number(t.id), name: String(t.name), color: (t.color as string) ?? null };

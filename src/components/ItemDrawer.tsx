@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useRef } from "react";
 import { api } from "@/lib/tauri";
-import type { Item, ItemStatus, ChecklistItem, Tag } from "@/lib/types";
+import type { Item, ItemStatus, ChecklistItem, Tag, ItemEvent } from "@/lib/types";
 import DrawingEditor from "@/components/DrawingEditor";
+import { PRIORITY_LABEL, PRIORITY_COLOR, parsePriority, type Priority } from "@/lib/priority";
 
 const STATUSES: ItemStatus[] = ["todo", "in_progress", "waiting", "done"];
 const STATUS_LABEL: Record<ItemStatus, string> = {
@@ -30,6 +31,7 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
   const [dueOn, setDueOn] = useState(item.dueOn ?? "");
   const [followUpOn, setFollowUpOn] = useState(item.followUpOn ?? "");
   const [pinned, setPinned] = useState(item.pinned);
+  const [priority, setPriority] = useState<Priority>(parsePriority(item.priority));
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [newCheck, setNewCheck] = useState("");
   const [allTags, setAllTags] = useState<Tag[]>([]);
@@ -38,7 +40,8 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"edit" | "draw">("edit");
+  const [tab, setTab] = useState<"edit" | "draw" | "history">("edit");
+  const [history, setHistory] = useState<ItemEvent[]>([]);
   const [drawing, setDrawing] = useState<string | null>(item.drawing);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -46,6 +49,7 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
     title: item.title, body: item.body, track: item.kind === "task", status: item.status,
     stage: item.stage ?? "", waitingOn: item.waitingOn ?? "", location: item.location ?? "",
     dueOn: item.dueOn ?? "", followUpOn: item.followUpOn ?? "", pinned: item.pinned,
+    priority: parsePriority(item.priority),
   });
 
   useEffect(() => {
@@ -54,6 +58,7 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
         setChecklist(await api.checklists.list(item.id));
         setAllTags(await api.tags.list());
         setItemTags(await api.tags.forItem(item.id));
+        setHistory(await api.items.events(item.id));
       } catch (e) {
         setError(String(e));
       }
@@ -61,15 +66,15 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
   }, [item.id]);
 
   useEffect(() => {
-    const cur = { title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned };
+    const cur = { title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned, priority };
     const init = initialRef.current;
     setDirty(
       cur.title !== init.title || cur.body !== init.body || cur.track !== init.track ||
       cur.status !== init.status || cur.stage !== init.stage || cur.waitingOn !== init.waitingOn ||
       cur.location !== init.location || cur.dueOn !== init.dueOn ||
-      cur.followUpOn !== init.followUpOn || cur.pinned !== init.pinned,
+      cur.followUpOn !== init.followUpOn || cur.pinned !== init.pinned || cur.priority !== init.priority,
     );
-  }, [title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned]);
+  }, [title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned, priority]);
 
   async function save(close = false) {
     setSaving(true);
@@ -91,8 +96,9 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
         location: location ? location : null,
         dueOn: dueOn ? dueOn : null,
         followUpOn: followUpOn ? followUpOn : null,
+        priority,
       });
-      initialRef.current = { title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned };
+      initialRef.current = { title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned, priority };
       setDirty(false);
       onSaved();
       if (close) onClose();
@@ -172,6 +178,7 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
           <div className="flex gap-1 rounded-lg bg-[var(--color-paper)] p-1 text-sm">
             <button onClick={() => setTab("edit")} className={`rounded-md px-3 py-1 ${tab === "edit" ? "bg-[var(--color-card)] font-semibold shadow-sm" : "text-[var(--color-ink-soft)]"}`}>Edit</button>
             <button onClick={() => setTab("draw")} className={`rounded-md px-3 py-1 ${tab === "draw" ? "bg-[var(--color-card)] font-semibold shadow-sm" : "text-[var(--color-ink-soft)]"}`}>Draw</button>
+            <button onClick={() => setTab("history")} className={`rounded-md px-3 py-1 ${tab === "history" ? "bg-[var(--color-card)] font-semibold shadow-sm" : "text-[var(--color-ink-soft)]"}`}>History</button>
           </div>
           <button onClick={requestClose} className="rounded-md px-2 py-1 text-[var(--color-muted)] hover:bg-[var(--color-paper)]">✕</button>
         </header>
@@ -187,6 +194,27 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
                 api.drawings.save(item.id, json, thumb).then(() => onSaved()).catch((e) => setError(String(e)));
               }}
             />
+          </div>
+        ) : tab === "history" ? (
+          <div className="flex-1 space-y-2 overflow-auto p-5">
+            <h3 className="text-sm font-semibold">Version history</h3>
+            <p className="text-xs text-[var(--color-muted)]">Every change is recorded. Restore an edit to bring back an earlier body.</p>
+            {history.length === 0 && <p className="text-sm text-[var(--color-muted)]">No history yet.</p>}
+            {history.map((e) => (
+              <div key={e.id} className="rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider">{e.kind}</span>
+                  <span className="text-[10px] text-[var(--color-muted)]">{new Date(e.at).toLocaleString()}</span>
+                </div>
+                {(e.fromValue || e.toValue) && (
+                  <div className="mt-1 text-xs text-[var(--color-ink-soft)]">{e.fromValue ?? "—"} → {e.toValue ?? "—"}</div>
+                )}
+                {e.body && <p className="mt-1 whitespace-pre-wrap text-xs text-[var(--color-ink-soft)]">{e.body.slice(0, 200)}</p>}
+                {e.kind === "note" && e.body && (
+                  <button onClick={() => { setBody(e.body!); setTab("edit"); }} className="mt-2 rounded-md border border-[var(--color-line)] px-2 py-1 text-xs">Restore this body</button>
+                )}
+              </div>
+            ))}
           </div>
         ) : (
           <div className="flex-1 space-y-4 overflow-auto p-5">
@@ -211,6 +239,21 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
                 <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="h-4 w-4" />
                 Pinned
               </label>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">Priority</span>
+              {([0, 1, 2, 3] as Priority[]).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setPriority(p)}
+                  title={PRIORITY_LABEL[p]}
+                  className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs ${priority === p ? "bg-[var(--color-ink)] text-[var(--color-paper)]" : "bg-[var(--color-paper)] text-[var(--color-ink-soft)]"}`}
+                >
+                  <span className="inline-block h-2 w-2 rounded-full" style={{ background: PRIORITY_COLOR[p] }} />
+                  {PRIORITY_LABEL[p]}
+                </button>
+              ))}
             </div>
 
             {track && (

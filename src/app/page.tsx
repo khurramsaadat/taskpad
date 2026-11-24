@@ -1,23 +1,20 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { api } from "@/lib/tauri";
+import { api, isTauri } from "@/lib/tauri";
 import type { Item, ItemStatus } from "@/lib/types";
+import { parseCapture, PRIORITY_LABEL, PRIORITY_COLOR, parsePriority } from "@/lib/priority";
+import { STATUS_CYCLE, STATUS_LABEL } from "@/lib/labels";
+import { renderMarkdown } from "@/lib/markdown";
+import { getSetting } from "@/lib/settings";
 import ItemDrawer from "@/components/ItemDrawer";
 import Board from "@/components/Board";
 import Today from "@/components/Today";
 import Templates from "@/components/Templates";
 import Settings from "@/components/Settings";
+import CommandPalette, { type View } from "@/components/CommandPalette";
 
-const STATUS_CYCLE: ItemStatus[] = ["todo", "in_progress", "waiting", "done"];
-const STATUS_LABEL: Record<ItemStatus, string> = {
-  todo: "Not started",
-  in_progress: "In progress",
-  waiting: "Waiting",
-  done: "Done",
-};
-
-type Filter = "all" | "tracked" | "keep" | "dated" | "checklists" | "sketches";
+type Filter = "all" | "tracked" | "keep" | "dated" | "checklists" | "sketches" | "priority";
 
 export default function Home() {
   const [items, setItems] = useState<Item[]>([]);
@@ -31,6 +28,11 @@ export default function Home() {
   const [captureKind, setCaptureKind] = useState<"note" | "task" | null>(null);
   const [captureTitle, setCaptureTitle] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Item | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [markdownBody, setMarkdownBody] = useState(getSetting("markdownBody", "true") === "true");
+  const [smart, setSmart] = useState<string | null>(null);
+  const [tags, setTags] = useState<import("@/lib/types").Tag[]>([]);
 
   const refresh = useCallback(async () => {
     try {
@@ -38,6 +40,7 @@ export default function Home() {
       setItems(list);
       const arc = await api.items.list({ view: "archive" });
       setArchived(arc);
+      setTags(await api.tags.list());
       setError(null);
     } catch (e) {
       setError(String(e));
@@ -50,6 +53,25 @@ export default function Home() {
     setLoading(true);
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      const typing = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if (!typing && e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        openCapture("note");
+      } else if (!typing && e.key === "/") {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const filtered = useMemo(() => {
     let list = items;
@@ -70,10 +92,29 @@ export default function Home() {
         return list.filter((i) => i.checklistCount > 0);
       case "sketches":
         return list.filter((i) => !!i.drawing);
+      case "priority":
+        return list.filter((i) => parsePriority(i.priority) >= 2);
       default:
         return list;
     }
   }, [items, filter, search]);
+
+  const SMART_LISTS = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return [
+      { id: "overdue-high", label: "Overdue & high", test: (i: Item) => !!i.dueOn && i.dueOn < today && parsePriority(i.priority) >= 2 && i.status !== "done" },
+      { id: "waiting", label: "Waiting on someone", test: (i: Item) => i.status === "waiting" },
+      { id: "no-due", label: "No due date", test: (i: Item) => !i.dueOn && !i.archivedAt },
+      { id: "this-week", label: "Due this week", test: (i: Item) => !!i.dueOn && i.dueOn <= new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10) && i.status !== "done" },
+      { id: "urgent", label: "Urgent", test: (i: Item) => parsePriority(i.priority) === 3 },
+    ];
+  }, []);
+
+  const smartItems = useMemo(() => {
+    if (!smart) return filtered;
+    const list = SMART_LISTS.find((s) => s.id === smart);
+    return list ? filtered.filter(list.test) : filtered;
+  }, [filtered, smart, SMART_LISTS]);
 
   const pinnedItems = useMemo(() => items.filter((i) => i.pinned), [items]);
 
@@ -87,14 +128,71 @@ export default function Home() {
     setCaptureKind(kind);
   }
 
+  const parsedCapture = useMemo(() => parseCapture(captureTitle), [captureTitle]);
+
   async function submitCapture() {
-    const title = captureTitle.trim();
-    if (!title || !captureKind) return;
-    await api.items.create({ kind: captureKind, title, body: "", status: captureKind === "task" ? "todo" : undefined });
+    const p = parsedCapture;
+    if (!p.title || !captureKind) return;
+    const created = await api.items.create({
+      kind: captureKind,
+      title: p.title,
+      body: "",
+      status: captureKind === "task" ? "todo" : undefined,
+      priority: p.priority,
+      dueOn: p.dueOn ?? undefined,
+      followUpOn: p.followUpOn ?? undefined,
+      waitingOn: p.waitingOn ?? undefined,
+    });
+    if (created && p.tags.length > 0) {
+      const ids: number[] = [];
+      for (const name of p.tags) {
+        const t = await api.tags.create(name);
+        ids.push(t.id);
+      }
+      await api.tags.setForItem(created.id, ids);
+    }
     setCaptureKind(null);
     setCaptureTitle("");
     await refresh();
   }
+
+  async function checkUpdates() {
+    if (!isTauri) {
+      setToast("Updates are managed by the installed desktop app.");
+      return;
+    }
+    try {
+      const { check } = await import("@tauri-apps/plugin-updater");
+      const u = await check();
+      setToast(u ? `Update ${u.version} available — open Settings to install.` : "You're on the latest version.");
+    } catch (e) {
+      setToast(String(e));
+    }
+  }
+
+  useEffect(() => {
+    if (getSetting("dailyNotes", "false") !== "true" || items.length === 0) return;
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (items.some((i) => i.kind === "note" && i.title === today)) return;
+    api.items.create({ kind: "note", title: today, body: "# " + today + "\n\n- " }).then(() => refresh()).catch(() => {});
+  }, [items, refresh]);
+
+  useEffect(() => {
+    const update = () => setMarkdownBody(getSetting("markdownBody", "true") === "true");
+    window.addEventListener("storage", update);
+    window.addEventListener("taskpad-settings", update);
+    return () => {
+      window.removeEventListener("storage", update);
+      window.removeEventListener("taskpad-settings", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [toast]);
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -195,8 +293,47 @@ export default function Home() {
               </div>
             )}
 
+            {(tags.some((t) => t.name.startsWith("@")) || tags.some((t) => t.name.startsWith("+"))) && (
+              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-[var(--color-card)]/60 p-2 text-xs">
+                {(["@", "+"] as const).map((prefix) => {
+                  const group = tags.filter((t) => t.name.startsWith(prefix));
+                  if (group.length === 0) return null;
+                  return (
+                    <div key={prefix} className="flex flex-wrap items-center gap-1">
+                      <span className="font-bold uppercase tracking-wider text-[var(--color-muted)]">
+                        {prefix === "@" ? "Contexts" : "Spaces"}
+                      </span>
+                      {group.map((t) => (
+                        <button
+                          key={t.id}
+                          onClick={() => { setSearch(t.name); setSmart(null); }}
+                          className={`rounded-full border px-2 py-0.5 ${search === t.name ? "border-[var(--color-status-progress)]" : "border-[var(--color-line)]"}`}
+                        >
+                          {t.name}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="mb-4 flex flex-wrap gap-2">
-              {(["all", "tracked", "keep", "dated", "checklists", "sketches"] as Filter[]).map((f) => (
+              {SMART_LISTS.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => setSmart(smart === s.id ? null : s.id)}
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    smart === s.id ? "bg-[var(--color-status-progress)] text-white" : "bg-[var(--color-paper)] text-[var(--color-ink-soft)]"
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mb-4 flex flex-wrap gap-2">
+              {(["all", "tracked", "keep", "dated", "checklists", "sketches", "priority"] as Filter[]).map((f) => (
                 <button
                   key={f}
                   onClick={() => setFilter(f)}
@@ -206,18 +343,18 @@ export default function Home() {
                       : "bg-[var(--color-card)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                   }`}
                 >
-                  {f === "all" ? "Everything" : f === "tracked" ? "Tracked" : f === "keep" ? "Keep" : f === "dated" ? "Dated" : f === "checklists" ? "Checklists" : "Sketches"}
+                  {f === "all" ? "Everything" : f === "tracked" ? "Tracked" : f === "keep" ? "Keep" : f === "dated" ? "Dated" : f === "checklists" ? "Checklists" : f === "sketches" ? "Sketches" : "Priority"}
                   {f === "all" ? ` · ${items.length}` : ""}
                 </button>
               ))}
             </div>
 
-            {filtered.length === 0 && !loading && (
+            {smartItems.length === 0 && !loading && (
               <p className="text-[var(--color-muted)]">Nothing matches this filter.</p>
             )}
 
             <div className="columns-2 gap-3 md:columns-3 lg:columns-4 xl:columns-5 2xl:columns-6">
-              {filtered.map((item) => (
+              {smartItems.map((item) => (
                 <article
                   key={item.id}
                   onDoubleClick={() => setEditing(item)}
@@ -240,6 +377,9 @@ export default function Home() {
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
                       {item.kind === "note" ? "Note" : STATUS_LABEL[item.status!]}
                     </span>
+                    {parsePriority(item.priority) >= 2 && (
+                      <span className="inline-block h-2 w-2 rounded-full" style={{ background: PRIORITY_COLOR[parsePriority(item.priority)] }} title={PRIORITY_LABEL[parsePriority(item.priority)]} />
+                    )}
                     {item.pinned && <span className="text-[10px] text-[var(--color-status-waiting)]">pinned</span>}
                     {item.checklistCount > 0 && (
                       <span className="text-[10px] text-[var(--color-muted)]">
@@ -251,9 +391,11 @@ export default function Home() {
                     </button>
                   </div>
                   <h3 className="mb-1 font-semibold leading-tight">{item.title}</h3>
-                  {item.body && (
+                  {item.body && (markdownBody ? (
+                    <div className="text-[var(--color-ink-soft)]" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
+                  ) : (
                     <p className="whitespace-pre-wrap text-sm text-[var(--color-ink-soft)]">{item.body}</p>
-                  )}
+                  ))}
                   {item.drawingThumb && (
                     <img
                       src={`data:image/webp;base64,${item.drawingThumb}`}
@@ -335,9 +477,28 @@ export default function Home() {
               value={captureTitle}
               onChange={(e) => setCaptureTitle(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") submitCapture(); }}
-              placeholder="Title…"
+              placeholder="e.g. laundry Friday !high @home"
               className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] px-3 py-2 text-sm outline-none focus:border-[var(--color-status-progress)]"
             />
+            {captureTitle.trim() && (
+              <div className="mt-3 rounded-lg bg-[var(--color-paper)] p-2 text-xs">
+                <div className="font-medium">{parsedCapture.title || "…"}</div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {parsedCapture.priority !== 1 && (
+                    <span className="rounded px-1.5 py-0.5 text-white" style={{ background: PRIORITY_COLOR[parsedCapture.priority] }}>
+                      {PRIORITY_LABEL[parsedCapture.priority]}
+                    </span>
+                  )}
+                  {parsedCapture.dueOn && <span className="rounded bg-[var(--color-card)] px-1.5 py-0.5">due {parsedCapture.dueOn}</span>}
+                  {parsedCapture.followUpOn && <span className="rounded bg-[var(--color-card)] px-1.5 py-0.5">check {parsedCapture.followUpOn}</span>}
+                  {parsedCapture.waitingOn && <span className="rounded bg-[var(--color-card)] px-1.5 py-0.5">~{parsedCapture.waitingOn}</span>}
+                  {parsedCapture.tags.map((t) => <span key={t} className="rounded bg-[var(--color-card)] px-1.5 py-0.5">{t}</span>)}
+                </div>
+              </div>
+            )}
+            <p className="mt-2 text-[10px] text-[var(--color-muted)]">
+              !high !urgent · @context · +project · #tag · ~waiting · Friday · +3d · due:today · check:tomorrow
+            </p>
             <div className="mt-4 flex justify-end gap-2">
               <button onClick={() => setCaptureKind(null)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Cancel</button>
               <button onClick={submitCapture} disabled={!captureTitle.trim()} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)] disabled:opacity-50">Add</button>
@@ -356,6 +517,23 @@ export default function Home() {
               <button onClick={confirmDelete} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white">Delete</button>
             </div>
           </div>
+        </div>
+      )}
+
+      {paletteOpen && (
+        <CommandPalette
+          items={items}
+          onClose={() => setPaletteOpen(false)}
+          onOpenItem={(item) => setEditing(item)}
+          onNew={(kind) => openCapture(kind)}
+          onSetView={(v) => setView(v as typeof view)}
+          onCheckUpdates={checkUpdates}
+        />
+      )}
+
+      {toast && (
+        <div className="fixed bottom-4 left-1/2 z-[80] -translate-x-1/2 rounded-lg bg-[var(--color-ink)] px-4 py-2 text-sm text-[var(--color-paper)] shadow-lg">
+          {toast}
         </div>
       )}
     </div>

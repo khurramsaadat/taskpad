@@ -2,9 +2,19 @@
 
 import { useRef, useState } from "react";
 import { api, isTauri } from "@/lib/tauri";
+import { getSetting, setSetting } from "@/lib/settings";
 
 export default function Settings({ onChanged }: { onChanged?: () => void }) {
   const [status, setStatus] = useState<string | null>(null);
+  const [markdownBody, setMarkdownBody] = useState(getSetting("markdownBody", "true") === "true");
+  const [dailyNotes, setDailyNotes] = useState(getSetting("dailyNotes", "false") === "true");
+  const [compact, setCompact] = useState(getSetting("compact", "false") === "true");
+
+  function toggleSetting(key: string, value: boolean, setter: (v: boolean) => void) {
+    setSetting(key, String(value));
+    setter(value);
+    window.dispatchEvent(new Event("taskpad-settings"));
+  }
   const fileRef = useRef<HTMLInputElement>(null);
   const importMode = useRef<"merge" | "replace">("merge");
 
@@ -149,6 +159,24 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
         <button onClick={checkUpdate} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">
           Check for updates
         </button>
+      </section>
+
+      <section className="rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-4">
+        <h2 className="mb-3 text-sm font-semibold">Appearance & behavior</h2>
+        <div className="space-y-2 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={markdownBody} onChange={(e) => toggleSetting("markdownBody", e.target.checked, setMarkdownBody)} className="h-4 w-4" />
+            Render markdown in note bodies (lite: <code>**bold**</code>, <code>- bullet</code>, <code>[[links]]</code>)
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={dailyNotes} onChange={(e) => toggleSetting("dailyNotes", e.target.checked, setDailyNotes)} className="h-4 w-4" />
+            Create a daily note automatically on launch
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={compact} onChange={(e) => toggleSetting("compact", e.target.checked, setCompact)} className="h-4 w-4" />
+            Compact cards (denser wall)
+          </label>
+        </div>
       </section>
 
       <section className="rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-4">

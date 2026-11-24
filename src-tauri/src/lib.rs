@@ -138,6 +138,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::items::list_items,
+            commands::items::list_item_events,
             commands::items::get_item,
             commands::items::create_item,
             commands::items::update_item,

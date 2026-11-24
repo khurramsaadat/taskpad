@@ -1,5 +1,5 @@
 use crate::db::Db;
-use crate::models::{AppError, Item, ItemFilter, ItemPatch, NewItem};
+use crate::models::{AppError, Item, ItemEvent, ItemFilter, ItemPatch, NewItem};
 use rusqlite::{params, OptionalExtension};
 use tauri::State;
 
@@ -106,6 +106,34 @@ pub fn list_items(db: State<'_, Db>, filter: Option<ItemFilter>) -> Result<Vec<I
     let mut stmt = conn.prepare(&sql)?;
     let params: Vec<&dyn rusqlite::ToSql> = args.iter().map(|b| b.as_ref()).collect();
     let rows = stmt.query_map(params.as_slice(), row_to_item)?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn list_item_events(db: State<'_, Db>, item_id: i64) -> Result<Vec<ItemEvent>, AppError> {
+    let conn = db.0.lock().map_err(|e| AppError {
+        code: "lock".into(),
+        message: e.to_string(),
+    })?;
+    let mut stmt = conn.prepare(
+        "SELECT id, item_id, kind, from_value, to_value, body, at FROM item_events \
+         WHERE item_id = ?1 ORDER BY at DESC",
+    )?;
+    let rows = stmt.query_map(params![item_id], |r| {
+        Ok(ItemEvent {
+            id: r.get(0)?,
+            item_id: r.get(1)?,
+            kind: r.get(2)?,
+            from_value: r.get(3)?,
+            to_value: r.get(4)?,
+            body: r.get(5)?,
+            at: r.get(6)?,
+        })
+    })?;
     let mut out = Vec::new();
     for r in rows {
         out.push(r?);

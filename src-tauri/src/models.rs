@@ -93,6 +93,18 @@ pub struct Tag {
     pub color: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemEvent {
+    pub id: i64,
+    pub item_id: i64,
+    pub kind: String,
+    pub from_value: Option<String>,
+    pub to_value: Option<String>,
+    pub body: Option<String>,
+    pub at: i64,
+}
+
 #[derive(Debug, Serialize)]
 pub struct AppError {
     pub code: String,
