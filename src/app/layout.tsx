@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://taskpad-01.netlify.app"),
   title: "Taskpad",
   description: "Sticky notes that track themselves. Notes, tasks, stages and drawings — local-first, no account.",
   icons: {

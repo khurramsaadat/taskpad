@@ -315,7 +315,10 @@ export default function Home() {
   return (
     <div className="flex h-screen flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--color-line)] px-5 py-3">
-        <span className="text-lg font-bold tracking-tight">Taskpad</span>
+        <span className="flex items-center gap-2">
+          <img src="/favicon-32x32.png" alt="" className="h-7 w-7 rounded-md" />
+          <span className="text-lg font-bold tracking-tight">Taskpad</span>
+        </span>
         <nav className="flex gap-1 rounded-lg bg-[var(--color-card)] p-1 text-sm">
           {(["wall", "board", "today", "templates", "settings"] as const).map((v) => (
             <button
