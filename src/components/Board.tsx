@@ -14,6 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { recordStatus } from "@/lib/undo";
 import { api } from "@/lib/tauri";
 import type { Item, ItemStatus } from "@/lib/types";
 
@@ -116,7 +117,8 @@ export default function Board({ items, onOpen, onChanged }: Props) {
       onChanged();
       return;
     }
-    await api.items.setStatus(activeItem.id, targetStatus);
+    const after = await api.items.setStatus(activeItem.id, targetStatus);
+    recordStatus(activeItem, after);
     onChanged();
   }
 

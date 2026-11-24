@@ -5,6 +5,7 @@ import { api } from "@/lib/tauri";
 import type { Item, ItemStatus, ChecklistItem, Tag, ItemEvent } from "@/lib/types";
 import DrawingEditor from "@/components/DrawingEditor";
 import { PRIORITY_LABEL, PRIORITY_COLOR, parsePriority, type Priority } from "@/lib/priority";
+import { recordEdit, recordDelete, recordArchive } from "@/lib/undo";
 
 const STATUSES: ItemStatus[] = ["todo", "in_progress", "waiting", "done"];
 const STATUS_LABEL: Record<ItemStatus, string> = {
@@ -98,6 +99,8 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
         followUpOn: followUpOn ? followUpOn : null,
         priority,
       });
+      const fresh = await api.items.get(item.id);
+      recordEdit(item, fresh);
       initialRef.current = { title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned, priority };
       setDirty(false);
       onSaved();
@@ -152,7 +155,8 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
   }
 
   async function archive() {
-    await api.items.archive(item.id);
+    const after = await api.items.archive(item.id);
+    recordArchive(item, after);
     onClose();
     onSaved();
   }
@@ -162,6 +166,11 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
   }
 
   async function doDelete() {
+    const [checks, tags] = await Promise.all([
+      api.checklists.list(item.id),
+      api.tags.forItem(item.id),
+    ]);
+    recordDelete(item, checks, tags);
     await api.items.delete(item.id);
     setConfirmDelete(false);
     onClose();

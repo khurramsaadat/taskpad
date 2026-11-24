@@ -7,6 +7,9 @@ import { parseCapture, PRIORITY_LABEL, PRIORITY_COLOR, parsePriority } from "@/l
 import { STATUS_CYCLE, STATUS_LABEL } from "@/lib/labels";
 import { renderMarkdown } from "@/lib/markdown";
 import { getSetting, setSetting } from "@/lib/settings";
+import {
+  undoStore, recordStatus, recordPin, recordDelete, recordCreate, recordArchive,
+} from "@/lib/undo";
 import ItemDrawer from "@/components/ItemDrawer";
 import Board from "@/components/Board";
 import Today from "@/components/Today";
@@ -33,6 +36,7 @@ export default function Home() {
   const [markdownBody, setMarkdownBody] = useState(getSetting("markdownBody", "true") === "true");
   const [settingsVersion, setSettingsVersion] = useState(0);
   const [whatsNew, setWhatsNew] = useState(false);
+  const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false, lastLabel: "", redoLabel: "" });
   const [smart, setSmart] = useState<string | null>(null);
   const [tags, setTags] = useState<import("@/lib/types").Tag[]>([]);
 
@@ -56,11 +60,28 @@ export default function Home() {
     refresh();
   }, [refresh]);
 
+  async function doUndo() {
+    const label = undoStore.lastLabel();
+    await undoStore.undo();
+    setToast(`Undid ${label ?? "last action"}`);
+    await refresh();
+  }
+
+  async function doRedo() {
+    const label = undoStore.redoLabel();
+    await undoStore.redo();
+    setToast(`Redid ${label ?? "last action"}`);
+    await refresh();
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const typing = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) doRedo(); else doUndo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       } else if (!typing && e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey) {
@@ -155,6 +176,7 @@ export default function Home() {
       }
       await api.tags.setForItem(created.id, ids);
     }
+    if (created) recordCreate(created);
     setCaptureKind(null);
     setCaptureTitle("");
     await refresh();
@@ -207,8 +229,22 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    undoStore.setEnabled(getSetting("undoEnabled", "true") === "true");
+    const sync = () => setUndoState({
+      canUndo: undoStore.canUndo(),
+      canRedo: undoStore.canRedo(),
+      lastLabel: undoStore.lastLabel() ?? "",
+      redoLabel: undoStore.redoLabel() ?? "",
+    });
+    sync();
+    const unsub = undoStore.subscribe(sync);
+    return unsub;
+  }, []);
+
+  useEffect(() => {
     const update = () => {
       setMarkdownBody(getSetting("markdownBody", "true") === "true");
+      undoStore.setEnabled(getSetting("undoEnabled", "true") === "true");
       setSettingsVersion((v) => v + 1);
     };
     window.addEventListener("storage", update);
@@ -227,8 +263,14 @@ export default function Home() {
 
   async function confirmDelete() {
     if (!deleteTarget) return;
+    const [checks, tags] = await Promise.all([
+      api.checklists.list(deleteTarget.id),
+      api.tags.forItem(deleteTarget.id),
+    ]);
+    recordDelete(deleteTarget, checks, tags);
     await api.items.delete(deleteTarget.id);
     setDeleteTarget(null);
+    setToast(`Deleted "${deleteTarget.title}" · Undo`);
     await refresh();
   }
 
@@ -236,12 +278,15 @@ export default function Home() {
     if (item.kind !== "task" || !item.status) return;
     const idx = STATUS_CYCLE.indexOf(item.status);
     const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
-    await api.items.setStatus(item.id, next);
+    const after = await api.items.setStatus(item.id, next);
+    recordStatus(item, after);
+    setToast(`Moved to ${next} · Undo`);
     await refresh();
   }
 
   async function togglePin(item: Item) {
-    await api.items.pin(item.id, !item.pinned);
+    const after = await api.items.pin(item.id, !item.pinned);
+    recordPin(item, after);
     await refresh();
   }
 
@@ -250,7 +295,8 @@ export default function Home() {
   }
 
   async function unarchive(item: Item) {
-    await api.items.update(item.id, { archived: false });
+    const after = await api.items.update(item.id, { archived: false });
+    recordArchive(item, after);
     await refresh();
   }
 
@@ -579,8 +625,16 @@ export default function Home() {
       )}
 
       {toast && (
-        <div className="fixed bottom-4 left-1/2 z-[80] -translate-x-1/2 rounded-lg bg-[var(--color-ink)] px-4 py-2 text-sm text-[var(--color-paper)] shadow-lg">
-          {toast}
+        <div className="fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-lg bg-[var(--color-ink)] px-4 py-2 text-sm text-[var(--color-paper)] shadow-lg">
+          <span>{toast}</span>
+          {(undoState.canUndo || undoState.canRedo) && (
+            <button
+              onClick={() => { if (undoState.canUndo) doUndo(); else if (undoState.canRedo) doRedo(); }}
+              className="rounded bg-[var(--color-paper)] px-2 py-0.5 text-xs font-semibold text-[var(--color-ink)]"
+            >
+              {undoState.canUndo ? "Undo" : "Redo"}
+            </button>
+          )}
         </div>
       )}
     </div>

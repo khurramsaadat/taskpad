@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { api } from "@/lib/tauri";
+import { recordStatus, recordEdit } from "@/lib/undo";
 import type { Item } from "@/lib/types";
 
 function todayLocal() {
@@ -35,7 +36,8 @@ export default function Today({ items, onOpen, onChanged }: Props) {
   const waiting = active.filter((i) => i.status === "waiting");
 
   async function markDone(item: Item) {
-    await api.items.complete(item.id);
+    const after = await api.items.complete(item.id);
+    recordStatus(item, after, `Completed "${item.title}"`);
     onChanged();
   }
 
@@ -43,7 +45,8 @@ export default function Today({ items, onOpen, onChanged }: Props) {
     const d = new Date();
     d.setDate(d.getDate() + 1);
     const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    await api.items.update(item.id, { dueOn: tomorrow, followUpOn: null });
+    const after = await api.items.update(item.id, { dueOn: tomorrow, followUpOn: null });
+    recordEdit(item, after);
     onChanged();
   }
 
