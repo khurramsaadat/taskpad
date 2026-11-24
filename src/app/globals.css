@@ -134,6 +134,8 @@ body {
     rgba(0, 0, 0, 0.055) 37px,
     rgba(0, 0, 0, 0.055) 38px
   );
+  /* Offset the rule so it sits at the writing baseline, not through the glyphs */
+  background-position: 0 12px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 1px 0 rgba(0, 0, 0, 0.04);
   transition: background-color 200ms ease;
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, isTauri } from "@/lib/tauri";
+import pkg from "../../package.json";
 import { getSetting as getLocalSetting, setSetting as setLocalSetting } from "@/lib/settings";
 
 const DEFAULTS: Record<string, string> = {
@@ -103,6 +104,18 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
   }
 
   // ---- Update flow with explicit visual feedback and acknowledgement ----
+  async function openDownloadPage() {
+    const url = "https://taskpad-01.netlify.app/download.html";
+    if (isTauri) {
+      try {
+        const { openUrl } = await import("@tauri-apps/plugin-opener");
+        await openUrl(url);
+        return;
+      } catch { /* fall through to the browser */ }
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
   async function checkForUpdate() {
     if (!isTauri) {
       setStatus("To get updates, download and install the Windows app from this site.");
@@ -250,7 +263,13 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
 
       {/* Updates first so users find it immediately */}
       <section className="rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-4">
-        <h2 className="mb-3 text-sm font-semibold">Updates</h2>
+        <h2 className="mb-1 text-sm font-semibold">Updates</h2>
+        <p className="mb-3 text-xs text-[var(--color-muted)]">
+          Current version {pkg.version} ·{" "}
+          <button onClick={openDownloadPage} className="underline underline-offset-2 transition hover:text-[var(--color-ink)]">
+            Download manually
+          </button>
+        </p>
         <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] p-3 text-sm">
           {updateStep === "idle" && (
             <div className="flex flex-wrap items-center justify-between gap-2">

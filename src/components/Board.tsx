@@ -45,7 +45,7 @@ function SortableCard({ item, onOpen }: { item: Item; onOpen: (i: Item) => void 
         <div className="mb-1 flex items-center justify-end text-black">
           <span className="text-[10px] italic">{item.status ?? "task"}</span>
         </div>
-        <h3 className="font-hand text-xl leading-tight text-black">{item.title}</h3>
+
         {item.body && <p className="mt-1 line-clamp-2 font-hand text-[15px] leading-relaxed text-black">{item.body}</p>}
         {item.waitingOn && <p className="mt-1 font-hand text-[15px] text-black">waiting on {item.waitingOn}</p>}
         {item.followUpOn && <p className="mt-1 font-hand text-[15px] text-black">follow up {item.followUpOn}</p>}
