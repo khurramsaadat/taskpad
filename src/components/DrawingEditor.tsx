@@ -22,9 +22,10 @@ interface Props {
   initial: string | null;
   onClose: () => void;
   onSaved: (drawingJson: string, thumb: string) => void;
+  embedded?: boolean;
 }
 
-export default function DrawingEditor({ itemTitle, initial, onClose, onSaved }: Props) {
+export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, embedded = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [tool, setTool] = useState<Tool>("pen");
@@ -163,18 +164,27 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved }: 
 
   useEffect(() => { render(); }, [render, tool, color, size]);
 
-  // resize canvas backing store
+  // Re-fit the canvas whenever its container changes — including while the
+  // surrounding note is being resized by dragging its corner.
+  const [containerTick, setContainerTick] = useState(0);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setContainerTick((n) => n + 1));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const s = scale();
     canvas.width = W * s;
     canvas.height = H * s;
-    // store logical dims via style
     canvas.style.width = `${W * s}px`;
     canvas.style.height = `${H * s}px`;
     render();
-  }, [render]);
+  }, [render, containerTick]);
 
   function pushUndo() {
     setUndoStack((u) => [...u.slice(-49), objects]);
@@ -292,85 +302,99 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved }: 
     onSaved(json, base64);
   }
 
+  const pill = embedded
+    ? "rounded-full px-2.5 py-1 text-[11px] transition"
+    : "rounded-md px-2 py-1 text-xs";
+  const pillOn = embedded ? "bg-black/[0.14] font-medium text-black" : "bg-[var(--color-ink)] text-[var(--color-paper)]";
+  const pillOff = embedded ? "bg-black/[0.04] text-black/55 hover:bg-black/[0.08]" : "bg-[var(--color-paper)] text-[var(--color-ink-soft)]";
+  const quiet = embedded
+    ? "rounded-full px-3 py-1.5 text-[11px] text-black/60 transition hover:bg-black/[0.07] hover:text-black"
+    : "rounded-md border border-[var(--color-line)] px-2 py-1 text-xs";
+
   const toolBtn = (t: Tool, label: string) => (
-    <button
-      onClick={() => setTool(t)}
-      className={`rounded-md px-2 py-1 text-xs font-medium ${tool === t ? "bg-[var(--color-ink)] text-[var(--color-paper)]" : "bg-[var(--color-paper)] text-[var(--color-ink-soft)]"}`}
-    >
+    <button key={t} onClick={() => setTool(t)} className={`${pill} ${tool === t ? pillOn : pillOff}`}>
       {label}
     </button>
   );
 
+  const toolbar = (
+    <header className={embedded
+      ? "flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-black/10 pb-4 pt-1"
+      : "flex flex-wrap items-center gap-2 border-b border-[var(--color-line)] px-4 py-2"}>
+      {embedded && <span className="select-none font-hand text-[13px] italic text-black/50">sketch</span>}
+      {!embedded && <span className="font-semibold">Draw: {itemTitle}</span>}
+      <div className="flex flex-wrap gap-1">
+        {toolBtn("pen", "Pen")}
+        {toolBtn("highlighter", "Highlighter")}
+        {toolBtn("eraser", "Eraser")}
+        {toolBtn("rect", "Rect")}
+        {toolBtn("ellipse", "Ellipse")}
+        {toolBtn("line", "Line")}
+        {toolBtn("arrow", "Arrow")}
+        {toolBtn("text", "Text")}
+      </div>
+      <div className="flex gap-1">
+        {COLORS.map((c) => (
+          <button key={c} onClick={() => setColor(c)}
+            className={`h-5 w-5 rounded-full border-2 transition ${color === c ? "border-black/70" : "border-transparent"}`}
+            style={{ background: c }} aria-label={`Colour ${c}`} />
+        ))}
+      </div>
+      <div className="flex gap-1">
+        {SIZES.map((s, i) => (
+          <button key={s} onClick={() => setSize(i)} className={`${pill} ${size === i ? pillOn : pillOff}`}>{s}px</button>
+        ))}
+      </div>
+      <div className={embedded ? "ml-auto flex gap-1.5" : "ml-auto flex gap-2"}>
+        <button onClick={undo} className={quiet}>Undo</button>
+        <button onClick={redo} className={quiet}>Redo</button>
+        <button onClick={clearAll} className={quiet}>Clear</button>
+        <button onClick={onClose} className={quiet}>Cancel</button>
+        <button onClick={save} className={embedded
+          ? "rounded-full bg-[var(--color-ink)] px-5 py-1.5 text-[11px] font-medium text-[var(--color-paper)]"
+          : "rounded-md bg-[var(--color-ink)] px-3 py-1 text-xs font-medium text-[var(--color-paper)]"}>Save</button>
+      </div>
+    </header>
+  );
+
+  const surface = (
+    <div ref={containerRef} className={embedded
+      ? "flex min-h-0 flex-1 items-center justify-center overflow-auto bg-black/[0.035] p-5"
+      : "flex flex-1 items-center justify-center overflow-auto bg-[var(--color-paper)] p-4"}>
+      <div className="relative">
+        <canvas
+          ref={canvasRef}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerLeave={onPointerUp}
+          className="touch-none shadow-lg"
+          style={{ cursor: tool === "text" ? "text" : "crosshair" }}
+        />
+        {textInput && (
+          <input
+            autoFocus
+            value={textValue}
+            onChange={(e) => setTextValue(e.target.value)}
+            onBlur={commitText}
+            onKeyDown={(e) => { if (e.key === "Enter") commitText(); if (e.key === "Escape") { setTextInput(null); setTextValue(""); } }}
+            className="absolute rounded border border-[var(--color-status-progress)] bg-white px-1 text-sm outline-none"
+            style={{ left: textInput.x * scale(), top: textInput.y * scale(), transform: "translate(0, -100%)" }}
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  if (embedded) {
+    return <div className="flex min-h-0 flex-1 flex-col">{toolbar}{surface}</div>;
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black/60 backdrop-blur-sm">
       <div className="m-auto flex h-[90vh] w-[92vw] max-w-6xl flex-col rounded-2xl bg-[var(--color-card)] shadow-2xl">
-        <header className="flex flex-wrap items-center gap-2 border-b border-[var(--color-line)] px-4 py-2">
-          <span className="font-semibold">Draw: {itemTitle}</span>
-          <div className="ml-4 flex flex-wrap gap-1">
-            {toolBtn("pen", "Pen")}
-            {toolBtn("highlighter", "Highlighter")}
-            {toolBtn("eraser", "Eraser")}
-            {toolBtn("rect", "Rect")}
-            {toolBtn("ellipse", "Ellipse")}
-            {toolBtn("line", "Line")}
-            {toolBtn("arrow", "Arrow")}
-            {toolBtn("text", "Text")}
-          </div>
-          <div className="ml-4 flex gap-1">
-            {COLORS.map((c) => (
-              <button
-                key={c}
-                onClick={() => setColor(c)}
-                className={`h-6 w-6 rounded-full border-2 ${color === c ? "border-[var(--color-ink)]" : "border-transparent"}`}
-                style={{ background: c }}
-              />
-            ))}
-          </div>
-          <div className="ml-2 flex gap-1">
-            {SIZES.map((s, i) => (
-              <button
-                key={s}
-                onClick={() => setSize(i)}
-                className={`rounded-md px-2 py-1 text-xs ${size === i ? "bg-[var(--color-ink)] text-[var(--color-paper)]" : "bg-[var(--color-paper)]"}`}
-              >
-                {s}px
-              </button>
-            ))}
-          </div>
-          <div className="ml-auto flex gap-2">
-            <button onClick={undo} className="rounded-md border border-[var(--color-line)] px-2 py-1 text-xs">Undo</button>
-            <button onClick={redo} className="rounded-md border border-[var(--color-line)] px-2 py-1 text-xs">Redo</button>
-            <button onClick={clearAll} className="rounded-md border border-[var(--color-line)] px-2 py-1 text-xs">Clear</button>
-            <button onClick={onClose} className="rounded-md border border-[var(--color-line)] px-2 py-1 text-xs">Cancel</button>
-            <button onClick={save} className="rounded-md bg-[var(--color-ink)] px-3 py-1 text-xs font-medium text-[var(--color-paper)]">
-              Save
-            </button>
-          </div>
-        </header>
-        <div ref={containerRef} className="flex flex-1 items-center justify-center overflow-auto bg-[var(--color-paper)] p-4">
-          <div className="relative">
-            <canvas
-              ref={canvasRef}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerLeave={onPointerUp}
-              className="touch-none rounded-lg shadow-lg"
-              style={{ cursor: tool === "text" ? "text" : "crosshair" }}
-            />
-            {textInput && (
-              <input
-                autoFocus
-                value={textValue}
-                onChange={(e) => setTextValue(e.target.value)}
-                onBlur={commitText}
-                onKeyDown={(e) => { if (e.key === "Enter") commitText(); if (e.key === "Escape") { setTextInput(null); setTextValue(""); } }}
-                className="absolute rounded border border-[var(--color-status-progress)] bg-white px-1 text-sm outline-none"
-                style={{ left: textInput.x * scale(), top: textInput.y * scale(), transform: "translate(0, -100%)" }}
-              />
-            )}
-          </div>
-        </div>
+        {toolbar}
+        {surface}
       </div>
     </div>
   );

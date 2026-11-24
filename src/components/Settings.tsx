@@ -74,6 +74,9 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
 
   const [updateStep, setUpdateStep] = useState<UpdateStep>("idle");
   const [updateVersion, setUpdateVersion] = useState("");
+  // The updater plugin only allows install() on the exact Update instance that
+  // performed download(). Keep that instance instead of calling check() again.
+  const downloadedUpdate = useRef<Awaited<ReturnType<typeof import("@tauri-apps/plugin-updater").check>> | null>(null);
   const [updateNotes, setUpdateNotes] = useState("");
   const [progress, setProgress] = useState(0);
 
@@ -132,6 +135,7 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
       const { check } = await import("@tauri-apps/plugin-updater");
       const update = await check();
       if (!update) { setUpdateStep("idle"); return; }
+      downloadedUpdate.current = update;
       let total = 0;
       let downloaded = 0;
       await update.download((event) => {
@@ -154,11 +158,15 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
 
   async function installUpdate() {
     if (!isTauri) return;
+    const update = downloadedUpdate.current;
+    if (!update) {
+      setUpdateStep("found");
+      setStatus("Download the update again before installing.");
+      return;
+    }
     setUpdateStep("installing");
     try {
-      const { check } = await import("@tauri-apps/plugin-updater");
-      const update = await check();
-      if (update) await update.install();
+      await update.install();
     } catch (e) {
       setUpdateStep("error");
       setStatus(String(e));

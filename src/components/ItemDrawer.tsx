@@ -15,6 +15,39 @@ interface Props {
   scale?: number;
 }
 
+type Rect = { x: number; y: number; w: number; h: number };
+const RECT_KEY = "taskpad.editorRect";
+
+function defaultRect(): Rect {
+  const vw = typeof window === "undefined" ? 1200 : window.innerWidth;
+  const vh = typeof window === "undefined" ? 800 : window.innerHeight;
+  const w = Math.min(768, vw - 40);
+  const h = Math.min(680, Math.round(vh * 0.88));
+  return { x: Math.round((vw - w) / 2), y: Math.round((vh - h) / 2), w, h };
+}
+
+function loadRect(): Rect {
+  if (typeof window === "undefined") return defaultRect();
+  try {
+    const raw = window.localStorage.getItem(RECT_KEY);
+    if (raw) {
+      const r = JSON.parse(raw) as Rect;
+      if ([r.x, r.y, r.w, r.h].every((n) => typeof n === "number" && Number.isFinite(n))) {
+        const vw = window.innerWidth, vh = window.innerHeight;
+        return {
+          x: Math.min(Math.max(r.x, -r.w + 120), vw - 120),
+          y: Math.min(Math.max(r.y, 0), vh - 80),
+          w: Math.min(Math.max(r.w, 480), vw - 24),
+          h: Math.min(Math.max(r.h, 420), vh - 24),
+        };
+      }
+    }
+  } catch { /* fall back to default */ }
+  return defaultRect();
+}
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), hi);
+
 function TrashIcon() {
   return (
     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -31,8 +64,16 @@ function CloseIcon() {
   );
 }
 
-// A single lifted sheet of paper. Only body + priority stay; the note keeps its
-// true card colour and square corners. Esc / outside click discard; Save writes.
+function GripIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+      <path d="M14 5v9H5M14 14L9 9M14 9L9 14" />
+    </svg>
+  );
+}
+
+// A lifted sticky note you can move and resize. Esc / outside click discard;
+// only Save writes. Position and size are remembered between sessions.
 export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props) {
   const [body, setBody] = useState(item.body);
   const [priority, setPriority] = useState<Priority>(parsePriority(item.priority));
@@ -42,7 +83,12 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
   const [history, setHistory] = useState<ItemEvent[]>([]);
   const [drawing, setDrawing] = useState<string | null>(item.drawing);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [rect, setRect] = useState<Rect>(loadRect);
+  const [dragging, setDragging] = useState(false);
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ sx: number; sy: number; x: number; y: number } | null>(null);
+  const resizeRef = useRef<{ sx: number; sy: number; w: number; h: number } | null>(null);
   const initialRef = useRef({ body: item.body, priority: parsePriority(item.priority) });
 
   useEffect(() => {
@@ -64,6 +110,58 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
+
+  useEffect(() => {
+    try { window.localStorage.setItem(RECT_KEY, JSON.stringify(rect)); } catch { /* storage optional */ }
+  }, [rect]);
+
+  function startDrag(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || resizeRef.current) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, button, select, canvas, [contenteditable='true'], [data-no-drag]")) return;
+    dragRef.current = { sx: e.clientX, sy: e.clientY, x: rect.x, y: rect.y };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+    document.body.style.userSelect = "none";
+  }
+
+  function startResize(e: React.PointerEvent<HTMLDivElement>) {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    resizeRef.current = { sx: e.clientX, sy: e.clientY, w: rect.w, h: rect.h };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+    document.body.style.userSelect = "none";
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (dragRef.current) {
+      const d = dragRef.current;
+      setRect((r) => ({
+        ...r,
+        x: clamp(d.x + e.clientX - d.sx, -r.w + 140, vw - 140),
+        y: clamp(d.y + e.clientY - d.sy, 0, vh - 72),
+      }));
+    } else if (resizeRef.current) {
+      const r = resizeRef.current;
+      setRect((cur) => ({
+        ...cur,
+        w: clamp(r.w + e.clientX - r.sx, 480, vw - cur.x - 16),
+        h: clamp(r.h + e.clientY - r.sy, 420, vh - cur.y - 16),
+      }));
+    }
+  }
+
+  function endPointer(e: React.PointerEvent<HTMLDivElement>) {
+    if (dragRef.current || resizeRef.current) {
+      dragRef.current = null;
+      resizeRef.current = null;
+      setDragging(false);
+      document.body.style.userSelect = "";
+      try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+    }
+  }
 
   async function save() {
     setSaving(true);
@@ -101,13 +199,20 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
   return (
     <>
       <div
-        className="note-veil fixed inset-0 z-50 flex items-center justify-center bg-[rgba(26,22,16,0.55)] p-5 backdrop-blur-[3px]"
+        className="note-veil fixed inset-0 z-50 bg-[rgba(26,22,16,0.55)] backdrop-blur-[3px]"
         onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
-        <div className="note-panel sticky relative w-full max-w-3xl" style={{ background: cardColor(item), zoom: scale }}>
-          <div className="flex max-h-[88vh] flex-col text-black">
-            {/* Header — quiet, breathing, no boxed controls */}
-            <header className="flex items-center gap-6 px-10 pb-5 pt-8">
+        <div
+          ref={panelRef}
+          className={`note-panel absolute ${dragging ? "cursor-grabbing" : ""}`}
+          style={{ background: cardColor(item), zoom: scale, left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+          onPointerDown={startDrag}
+          onPointerMove={onPointerMove}
+          onPointerUp={endPointer}
+          onPointerCancel={endPointer}
+        >
+          <div className="flex h-full flex-col text-black">
+            <header className={`flex shrink-0 items-center gap-6 px-10 pb-5 pt-8 ${dragging ? "" : "cursor-grab"}`}>
               <span className="select-none font-hand text-[13px] italic tracking-wide text-black/50">
                 {item.kind === "note" ? "note" : item.status ?? "task"}
               </span>
@@ -125,16 +230,14 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
               </button>
             </header>
 
-            {/* Body — the writing surface is the whole point */}
             {tab === "edit" && (
               <div className="flex min-h-0 flex-1 flex-col px-10 pb-7">
-                <div className="note-writing relative min-h-[340px] flex-1 overflow-hidden">
+                <div className="note-writing relative min-h-0 flex-1 overflow-hidden">
                   <textarea value={body} onChange={(e) => setBody(e.target.value)} autoFocus
                     aria-label="Note body" placeholder="Write anything…"
                     className="note-scroll absolute inset-0 h-full w-full resize-none bg-transparent px-7 py-[18px] font-hand text-[22px] leading-[38px] text-black outline-none placeholder:text-black/30" />
                 </div>
-
-                <div className="mt-7 flex flex-wrap items-center gap-3">
+                <div className="mt-7 flex shrink-0 flex-wrap items-center gap-3">
                   <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45">Priority</span>
                   <div className="flex flex-wrap gap-2">
                     {([0, 1, 2, 3] as Priority[]).map((p) => (
@@ -150,8 +253,8 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
             )}
 
             {tab === "draw" && (
-              <div className="min-h-0 flex-1 overflow-hidden px-10 pb-7">
-                <DrawingEditor itemTitle={item.title} initial={drawing} onClose={() => setTab("edit")}
+              <div className="flex min-h-0 flex-1 flex-col px-10 pb-7">
+                <DrawingEditor embedded itemTitle={item.title} initial={drawing} onClose={() => setTab("edit")}
                   onSaved={(json, thumb) => {
                     setDrawing(json);
                     api.drawings.save(item.id, json, thumb).then(() => onSaved()).catch(() => {});
@@ -190,8 +293,7 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
               </div>
             )}
 
-            {/* Footer — hairline, not a hard bordered strip */}
-            <footer className="flex flex-wrap items-center gap-4 border-t border-black/10 px-10 py-4">
+            <footer className="flex shrink-0 flex-wrap items-center gap-4 border-t border-black/10 px-10 py-4">
               <div className="flex items-center gap-4 text-[12px] text-black/55">
                 <button onClick={archive} className="transition hover:text-black">Archive</button>
                 <button onClick={() => setConfirmDelete(true)} className="group flex items-center gap-1.5 transition hover:text-red-700" aria-label="Delete card" title="Delete card">
@@ -207,6 +309,13 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
                 </button>
               </div>
             </footer>
+          </div>
+
+          <div data-no-drag onPointerDown={startResize} onPointerMove={onPointerMove} onPointerUp={endPointer} onPointerCancel={endPointer}
+            title="Drag to resize" aria-label="Drag to resize"
+            style={{ position: "absolute", right: 0, bottom: 0 }}
+            className="flex h-7 w-7 cursor-nwse-resize items-end justify-end p-1 text-black/40 transition hover:text-black/80">
+            <GripIcon />
           </div>
         </div>
       </div>
