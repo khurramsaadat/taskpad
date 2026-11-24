@@ -182,6 +182,7 @@ export const browser = {
       const s = load();
       const it = s.items.find((i) => i.id === id);
       if (!it) throw new Error(`item ${id} not found`);
+      const beforeJson = JSON.stringify(it);
       (Object.keys(patch) as Array<keyof ItemPatch>).forEach((k) => {
         let v: unknown = patch[k];
         if (k === "archived") {
@@ -195,7 +196,7 @@ export const browser = {
           else if (!it.status) it.status = "todo";
         } else (it as unknown as Record<string, unknown>)[k === "waitingOn" ? "waitingOn" : k] = v;
       });
-      log(s, id, "note", "edited", patch.title ?? patch.body ?? "card");
+      log(s, id, "note", "edited", beforeJson);
       touch(it);
       save(s);
       return withCounts(s, it);

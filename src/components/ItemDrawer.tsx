@@ -5,7 +5,7 @@ import { api } from "@/lib/tauri";
 import type { Item, ItemStatus, ChecklistItem, Tag, ItemEvent } from "@/lib/types";
 import DrawingEditor from "@/components/DrawingEditor";
 import { PRIORITY_LABEL, PRIORITY_COLOR, parsePriority, type Priority } from "@/lib/priority";
-import { recordEdit, recordDelete, recordArchive } from "@/lib/undo";
+import { recordEdit, recordDelete, recordArchive, applyItemState } from "@/lib/undo";
 
 const STATUSES: ItemStatus[] = ["todo", "in_progress", "waiting", "done"];
 const STATUS_LABEL: Record<ItemStatus, string> = {
@@ -17,11 +17,13 @@ const STATUS_LABEL: Record<ItemStatus, string> = {
 
 interface Props {
   item: Item;
+  allItems?: Item[];
+  onOpenItem?: (item: Item) => void;
   onClose: () => void;
   onSaved: () => void;
 }
 
-export default function ItemDrawer({ item, onClose, onSaved }: Props) {
+export default function ItemDrawer({ item, allItems = [], onOpenItem, onClose, onSaved }: Props) {
   const [title, setTitle] = useState(item.title);
   const [body, setBody] = useState(item.body);
   const [track, setTrack] = useState(item.kind === "task");
@@ -178,6 +180,10 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
   }
 
   const doneCount = checklist.filter((c) => c.done).length;
+  const isDailyNote = /^\d{4}-\d{2}-\d{2}$/.test(item.title);
+  const linkedTasks = isDailyNote
+    ? allItems.filter((i) => i.kind === "task" && i.dueOn === item.title && !i.archivedAt)
+    : [];
 
   return (
     <>
@@ -220,7 +226,23 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
                 )}
                 {e.body && <p className="mt-1 whitespace-pre-wrap text-xs text-[var(--color-ink-soft)]">{e.body.slice(0, 200)}</p>}
                 {e.kind === "note" && e.body && (
-                  <button onClick={() => { setBody(e.body!); setTab("edit"); }} className="mt-2 rounded-md border border-[var(--color-line)] px-2 py-1 text-xs">Restore this body</button>
+                  <button
+                    onClick={async () => {
+                      try {
+                        const snapshot = JSON.parse(e.body!) as Item;
+                        const current = await api.items.get(item.id);
+                        await applyItemState(snapshot);
+                        recordEdit(current, snapshot);
+                        onSaved();
+                        setTab("edit");
+                      } catch {
+                        setError("Could not restore this version.");
+                      }
+                    }}
+                    className="mt-2 rounded-md border border-[var(--color-line)] px-2 py-1 text-xs"
+                  >
+                    Restore this version
+                  </button>
                 )}
               </div>
             ))}
@@ -299,6 +321,27 @@ export default function ItemDrawer({ item, onClose, onSaved }: Props) {
                   <input type="date" value={followUpOn} onChange={(e) => setFollowUpOn(e.target.value)} onBlur={autoSave}
                     className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] px-3 py-2 text-sm outline-none focus:border-[var(--color-status-progress)]" />
                 </label>
+              </div>
+            )}
+
+            {isDailyNote && (
+              <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] p-3">
+                <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                  Linked tasks · {linkedTasks.length}
+                </div>
+                {linkedTasks.length === 0 ? (
+                  <p className="text-xs text-[var(--color-muted)]">No tasks are due on this date.</p>
+                ) : (
+                  <div className="space-y-1">
+                    {linkedTasks.map((t) => (
+                      <button key={t.id} onClick={() => onOpenItem?.(t)} className="flex w-full items-center gap-2 rounded-md bg-[var(--color-card)] px-2 py-1.5 text-left text-xs hover:shadow-sm">
+                        <span className="h-2 w-2 rounded-full" style={{ background: t.status === "done" ? "var(--color-status-done)" : "var(--color-status-progress)" }} />
+                        <span className="flex-1">{t.title}</span>
+                        <span className="text-[var(--color-muted)]">{t.status}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

@@ -20,9 +20,10 @@ interface Props {
   items: Item[];
   onOpen: (i: Item) => void;
   onChanged: () => void;
+  onCreateDailyNote: () => void;
 }
 
-export default function Today({ items, onOpen, onChanged }: Props) {
+export default function Today({ items, onOpen, onChanged, onCreateDailyNote }: Props) {
   const today = todayLocal();
   const lead = 14;
 
@@ -97,7 +98,10 @@ export default function Today({ items, onOpen, onChanged }: Props) {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="mb-4 text-xl font-bold">Today</h1>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-xl font-bold">Today</h1>
+        <button onClick={onCreateDailyNote} className="rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-1.5 text-sm">New daily note</button>
+      </div>
       {!hasAnything && (
         <p className="text-[var(--color-muted)]">Nothing due or nudging. Enjoy the quiet.</p>
       )}

@@ -202,6 +202,14 @@ pub fn update_item(db: State<'_, Db>, id: i64, patch: ItemPatch) -> Result<Item,
         code: "lock".into(),
         message: e.to_string(),
     })?;
+    // capture a JSON snapshot of the item before editing (for version history)
+    let before_json: Option<String> = {
+        let sql = format!("SELECT {} FROM items WHERE id = ?1", SELECT_COLS);
+        conn.query_row(&sql, params![id], row_to_item)
+            .ok()
+            .and_then(|it| serde_json::to_string(&it).ok())
+    };
+
     let mut sets: Vec<&str> = Vec::new();
     // We'll build dynamically with a small helper using positional params.
     // Collect values into a Vec of ToSql boxes.
@@ -288,6 +296,14 @@ pub fn update_item(db: State<'_, Db>, id: i64, patch: ItemPatch) -> Result<Item,
     // Actually rusqlite supports unnamed ? placeholders sequentially. Fine.
     let params: Vec<&dyn rusqlite::ToSql> = values.iter().map(|b| b.as_ref()).collect();
     conn.execute(&sql, params.as_slice())?;
+
+    if let Some(snapshot) = before_json {
+        let _ = conn.execute(
+            "INSERT INTO item_events (item_id, kind, from_value, to_value, body, at) \
+             VALUES (?1, 'note', 'edited', 'edited', ?2, ?3)",
+            params![id, snapshot, now_ms()],
+        );
+    }
 
     let sql = format!("SELECT {} FROM items WHERE id = ?1", SELECT_COLS);
     Ok(conn.query_row(&sql, params![id], row_to_item)?)

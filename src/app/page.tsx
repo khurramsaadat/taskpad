@@ -37,6 +37,7 @@ export default function Home() {
   const [settingsVersion, setSettingsVersion] = useState(0);
   const [whatsNew, setWhatsNew] = useState(false);
   const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false, lastLabel: "", redoLabel: "" });
+  const [bodyModes, setBodyModes] = useState<Map<number, boolean>>(new Map());
   const [smart, setSmart] = useState<string | null>(null);
   const [tags, setTags] = useState<import("@/lib/types").Tag[]>([]);
 
@@ -147,6 +148,14 @@ export default function Home() {
     const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
     return items.filter((i) => i.kind === "note" && i.createdAt < cutoff);
   }, [items, archiveNudge, settingsVersion]);
+
+  function togglePreview(id: number) {
+    setBodyModes((prev) => {
+      const next = new Map(prev);
+      next.set(id, !(next.get(id) ?? markdownBody));
+      return next;
+    });
+  }
 
   function openCapture(kind: "note" | "task") {
     setCaptureTitle("");
@@ -292,6 +301,18 @@ export default function Home() {
 
   function remove(item: Item) {
     setDeleteTarget(item);
+  }
+
+  async function createDailyNote() {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const existing = items.find((i) => i.kind === "note" && i.title === tomorrow);
+    if (existing) { setEditing(existing); return; }
+    const created = await api.items.create({ kind: "note", title: tomorrow, body: `# ${tomorrow}\n\n- ` });
+    recordCreate(created);
+    setEditing(created);
+    await refresh();
   }
 
   async function unarchive(item: Item) {
@@ -463,12 +484,17 @@ export default function Home() {
                         ☑ {item.checklistCount}
                       </span>
                     )}
-                    <button onClick={() => togglePin(item)} className="ml-auto text-xs text-[var(--color-muted)] opacity-60 transition hover:text-[var(--color-ink)] group-hover:opacity-100 focus:opacity-100" title="Pin">
+                    {item.body && (
+                      <button onClick={() => togglePreview(item.id)} className="ml-auto rounded px-1 text-[10px] text-[var(--color-muted)] opacity-60 transition hover:text-[var(--color-ink)] group-hover:opacity-100 focus:opacity-100" title="Toggle preview / raw body">
+                        {(bodyModes.get(item.id) ?? markdownBody) ? "Aa" : "</>"}
+                      </button>
+                    )}
+                    <button onClick={() => togglePin(item)} className={`text-xs text-[var(--color-muted)] opacity-60 transition hover:text-[var(--color-ink)] group-hover:opacity-100 focus:opacity-100 ${item.body ? "" : "ml-auto"}`} title="Pin">
                       📌
                     </button>
                   </div>
                   <h3 className="mb-1 font-semibold leading-tight">{item.title}</h3>
-                  {item.body && (markdownBody ? (
+                  {item.body && ((bodyModes.get(item.id) ?? markdownBody) ? (
                     <div className="text-[var(--color-ink-soft)]" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
                   ) : (
                     <p className="whitespace-pre-wrap text-sm text-[var(--color-ink-soft)]">{item.body}</p>
@@ -513,10 +539,10 @@ export default function Home() {
         )}
 
         {view === "today" && (
-          <Today items={items} onOpen={setEditing} onChanged={refresh} />
+          <Today items={items} onOpen={setEditing} onChanged={refresh} onCreateDailyNote={createDailyNote} />
         )}
 
-        {view === "templates" && <Templates onChanged={refresh} />}
+        {view === "templates" && <Templates onChanged={refresh} onOpenItem={setEditing} />}
 
         {view === "settings" && <Settings onChanged={refresh} />}
 
@@ -540,6 +566,8 @@ export default function Home() {
       {editing && (
         <ItemDrawer
           item={editing}
+          allItems={items}
+          onOpenItem={setEditing}
           onClose={() => setEditing(null)}
           onSaved={() => { refresh(); }}
         />
