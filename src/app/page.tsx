@@ -41,6 +41,7 @@ export default function Home() {
   const [bodyModes, setBodyModes] = useState<Map<number, boolean>>(new Map());
   const [smart, setSmart] = useState<string | null>(null);
   const [tags, setTags] = useState<import("@/lib/types").Tag[]>([]);
+  const [uiScale, setUiScale] = useState(Number(getSetting("uiScale", "1")) || 1);
 
   const refresh = useCallback(async () => {
     try {
@@ -92,6 +93,20 @@ export default function Home() {
       } else if (!typing && e.key === "/") {
         e.preventDefault();
         setPaletteOpen(true);
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+" || e.key === "-")) {
+        e.preventDefault();
+        setUiScale((prev) => {
+          const next = Math.min(1.5, Math.max(0.8,
+            Math.round((prev + (e.key === "-" ? -0.1 : 0.1)) * 10) / 10));
+          setSetting("uiScale", String(next));
+          setToast(`Zoom ${Math.round(next * 100)}%`);
+          return next;
+        });
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "0") {
+        e.preventDefault();
+        setSetting("uiScale", "1");
+        setUiScale(1);
+        setToast("Zoom 100%");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -350,7 +365,7 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-auto p-5">
+      <main className="flex-1 overflow-auto p-5" style={{ zoom: uiScale }}>
         {loading && <p className="text-[var(--color-muted)]">Loading…</p>}
         {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
 
@@ -529,6 +544,7 @@ export default function Home() {
           onOpenItem={setEditing}
           onClose={() => setEditing(null)}
           onSaved={() => { refresh(); }}
+          scale={uiScale}
         />
       )}
 
