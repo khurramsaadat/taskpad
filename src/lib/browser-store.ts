@@ -96,7 +96,21 @@ function load(): State {
   if (typeof window === "undefined") return seed();
   try {
     const raw = window.localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as State;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<State>;
+      // Older saved states may predate some collections — fill in defaults so
+      // saves and history never crash on an undefined array.
+      return {
+        items: Array.isArray(parsed.items) ? parsed.items : [],
+        checklists: Array.isArray(parsed.checklists) ? parsed.checklists : [],
+        tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+        itemTags: Array.isArray(parsed.itemTags) ? parsed.itemTags : [],
+        templates: Array.isArray(parsed.templates) ? parsed.templates : [],
+        settings: parsed.settings && typeof parsed.settings === "object" ? parsed.settings : {},
+        events: Array.isArray(parsed.events) ? parsed.events : [],
+        nextId: Number(parsed.nextId) || 100,
+      } as State;
+    }
   } catch {
     // ignore corrupt storage and reseed
   }
