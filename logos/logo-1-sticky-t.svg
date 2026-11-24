@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#f7f3ea"/>
+  <!-- folded corner -->
+  <path d="M352 96 L416 96 L416 160 Z" fill="#e5ded1"/>
+  <path d="M352 96 L416 160 L352 160 Z" fill="#d4cbb9"/>
+  <!-- bold T -->
+  <path d="M140 150 H372 V210 H286 V380 H226 V210 H140 Z" fill="#24211c"/>
+  <!-- tiny accent dot -->
+  <circle cx="372" cy="372" r="14" fill="#3b73c9"/>
+</svg>
