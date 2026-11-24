@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
-import "@fontsource/permanent-marker/400.css";
-import "@fontsource/caveat/400.css";
-import "@fontsource/caveat/600.css";
+import localFont from "next/font/local";
 import "./globals.css";
+
+// Handwritten font used on cards only. Bundled locally — no network request.
+const shadows = localFont({
+  src: "../../node_modules/@fontsource/shadows-into-light-two/files/shadows-into-light-two-latin-400-normal.woff2",
+  weight: "400",
+  style: "normal",
+  display: "swap",
+  variable: "--font-hand-local",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://taskpad-01.netlify.app"),
@@ -39,7 +46,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={shadows.variable} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

@@ -456,11 +456,11 @@ export default function Home() {
                       )}
                     </div>
                   </div>
-                  <h3 className="mb-2 font-hand text-lg leading-tight text-black">{item.title}</h3>
+                  <h3 className="mb-2 font-hand text-xl leading-tight text-black">{item.title}</h3>
                   {item.body && ((bodyModes.get(item.id) ?? markdownBody) ? (
-                    <div className="text-xs text-black [&_p]:text-xs [&_li]:text-xs [&_div]:text-xs [&_a]:text-black" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
+                    <div className="font-hand text-[15px] leading-relaxed text-black [&_p]:text-[15px] [&_li]:text-[15px] [&_div]:text-[15px] [&_a]:text-black" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
                   ) : (
-                    <p className="whitespace-pre-wrap text-xs text-black">{item.body}</p>
+                    <p className="whitespace-pre-wrap font-hand text-[15px] leading-relaxed text-black">{item.body}</p>
                   ))}
                   {item.drawingThumb && (
                     <img

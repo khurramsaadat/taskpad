@@ -18,7 +18,7 @@
   --sticky-green: #85e0a3;
   --radius-card: 0px;
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
-  --font-hand: "Permanent Marker", "Caveat", cursive;
+  --font-hand: var(--font-hand-local), "Shadows Into Light Two", cursive;
   --font-mono: "Cascadia Code", "Consolas", monospace;
 }
 
