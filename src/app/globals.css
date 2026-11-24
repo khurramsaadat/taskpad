@@ -11,6 +11,11 @@
   --color-status-progress: #3b73c9;
   --color-status-waiting: #c58a20;
   --color-status-done: #3f8f5f;
+  --color-card-note: #fdf6d8;
+  --color-card-todo: #efe9da;
+  --color-card-progress: #dfeaf8;
+  --color-card-waiting: #fbe9c2;
+  --color-card-done: #dcefdc;
   --radius-card: 12px;
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Code", "Consolas", monospace;
@@ -28,6 +33,11 @@
     --color-ink-soft: #b3aa9a;
     --color-line: #3a352d;
     --color-muted: #8a8274;
+    --color-card-note: #3a3520;
+    --color-card-todo: #3a352d;
+    --color-card-progress: #24324a;
+    --color-card-waiting: #40341b;
+    --color-card-done: #243c2b;
   }
 }
 

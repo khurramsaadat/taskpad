@@ -97,15 +97,6 @@ export function recordStatus(before: Item, after: Item, label?: string) {
   });
 }
 
-export function recordPin(before: Item, after: Item) {
-  undoStore.push({
-    kind: "pin",
-    label: `${after.pinned ? "Pinned" : "Unpinned"} "${after.title}"`,
-    undo: () => applyItemState(before),
-    redo: () => applyItemState(after),
-  });
-}
-
 export function recordEdit(before: Item, after: Item) {
   undoStore.push({
     kind: "edit",

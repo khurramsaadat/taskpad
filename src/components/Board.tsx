@@ -15,6 +15,7 @@ import {
 import { SortableContext, verticalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { recordStatus } from "@/lib/undo";
+import { cardBg } from "@/lib/card-colors";
 import { api } from "@/lib/tauri";
 import type { Item, ItemStatus } from "@/lib/types";
 
@@ -38,14 +39,14 @@ function SortableCard({ item, onOpen }: { item: Item; onOpen: (i: Item) => void 
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
       <div
         onDoubleClick={() => onOpen(item)}
-        className="mb-2 cursor-grab rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] p-3 shadow-sm active:cursor-grabbing"
+        className="mb-2 cursor-grab rounded-[var(--radius-card)] border border-[var(--color-line)] p-3 shadow-sm active:cursor-grabbing"
+        style={{ background: cardBg(item) }}
       >
         <div className="mb-1 flex items-center gap-2">
           <span className="h-2 w-2 rounded-full" style={{ background: colorFor(item.status) }} />
           <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
             {item.status ?? "task"}
           </span>
-          {item.pinned && <span className="text-[10px] text-[var(--color-status-waiting)]">pinned</span>}
         </div>
         <h3 className="font-semibold leading-tight">{item.title}</h3>
         {item.body && <p className="mt-1 line-clamp-2 text-xs text-[var(--color-ink-soft)]">{item.body}</p>}
@@ -160,7 +161,7 @@ export default function Board({ items, onOpen, onChanged }: Props) {
       </div>
       <DragOverlay>
         {activeItem ? (
-          <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] p-3 shadow-lg">
+          <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] p-3 shadow-lg" style={{ background: cardBg(activeItem) }}>
             <h3 className="font-semibold leading-tight">{activeItem.title}</h3>
           </div>
         ) : null}

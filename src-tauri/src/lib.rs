@@ -167,7 +167,6 @@ pub fn run() {
             commands::items::set_item_status,
             commands::items::complete_item,
             commands::items::reopen_item,
-            commands::items::pin_item,
             commands::items::archive_item,
             commands::items::delete_item,
             commands::items::reorder_item,

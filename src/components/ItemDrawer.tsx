@@ -33,7 +33,6 @@ export default function ItemDrawer({ item, allItems = [], onOpenItem, onClose, o
   const [location, setLocation] = useState(item.location ?? "");
   const [dueOn, setDueOn] = useState(item.dueOn ?? "");
   const [followUpOn, setFollowUpOn] = useState(item.followUpOn ?? "");
-  const [pinned, setPinned] = useState(item.pinned);
   const [priority, setPriority] = useState<Priority>(parsePriority(item.priority));
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [newCheck, setNewCheck] = useState("");
@@ -51,7 +50,7 @@ export default function ItemDrawer({ item, allItems = [], onOpenItem, onClose, o
   const initialRef = useRef({
     title: item.title, body: item.body, track: item.kind === "task", status: item.status,
     stage: item.stage ?? "", waitingOn: item.waitingOn ?? "", location: item.location ?? "",
-    dueOn: item.dueOn ?? "", followUpOn: item.followUpOn ?? "", pinned: item.pinned,
+    dueOn: item.dueOn ?? "", followUpOn: item.followUpOn ?? "",
     priority: parsePriority(item.priority),
   });
 
@@ -69,15 +68,15 @@ export default function ItemDrawer({ item, allItems = [], onOpenItem, onClose, o
   }, [item.id]);
 
   useEffect(() => {
-    const cur = { title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned, priority };
+    const cur = { title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, priority };
     const init = initialRef.current;
     setDirty(
       cur.title !== init.title || cur.body !== init.body || cur.track !== init.track ||
       cur.status !== init.status || cur.stage !== init.stage || cur.waitingOn !== init.waitingOn ||
       cur.location !== init.location || cur.dueOn !== init.dueOn ||
-      cur.followUpOn !== init.followUpOn || cur.pinned !== init.pinned || cur.priority !== init.priority,
+      cur.followUpOn !== init.followUpOn || cur.priority !== init.priority,
     );
-  }, [title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned, priority]);
+  }, [title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, priority]);
 
   async function save(close = false) {
     setSaving(true);
@@ -93,7 +92,6 @@ export default function ItemDrawer({ item, allItems = [], onOpenItem, onClose, o
       await api.items.update(item.id, {
         title,
         body,
-        pinned,
         stage: stage ? stage : null,
         waitingOn: waitingOn ? waitingOn : null,
         location: location ? location : null,
@@ -103,7 +101,7 @@ export default function ItemDrawer({ item, allItems = [], onOpenItem, onClose, o
       });
       const fresh = await api.items.get(item.id);
       recordEdit(item, fresh);
-      initialRef.current = { title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, pinned, priority };
+      initialRef.current = { title, body, track, status, stage, waitingOn, location, dueOn, followUpOn, priority };
       setDirty(false);
       onSaved();
       if (close) onClose();
@@ -265,10 +263,6 @@ export default function ItemDrawer({ item, allItems = [], onOpenItem, onClose, o
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={track} onChange={(e) => { setTrack(e.target.checked); if (e.target.checked && !status) setStatus("todo"); }} className="h-4 w-4" />
                 Track as task
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="h-4 w-4" />
-                Pinned
               </label>
             </div>
 

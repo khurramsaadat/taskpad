@@ -72,7 +72,6 @@ pub struct ItemFilter {
     pub status: Option<String>,
     pub search: Option<String>,
     pub tag: Option<String>,
-    pub pinned: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

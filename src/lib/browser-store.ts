@@ -52,8 +52,8 @@ function seed(): State {
     return it;
   };
 
-  add({ kind: "note", title: "Labels to look up", body: "OpenCode\nToken Router · OpenRouter\nfreebuff", pinned: true });
-  add({ kind: "note", title: "After Effects shortcuts", body: "Scale layer to comp size: Alt+F\nFit to comp: Ctrl+Alt+F\nPre-compose: Ctrl+Shift+C", pinned: true });
+  add({ kind: "note", title: "Labels to look up", body: "OpenCode\nToken Router · OpenRouter\nfreebuff", pinned: false });
+  add({ kind: "note", title: "After Effects shortcuts", body: "Scale layer to comp size: Alt+F\nFit to comp: Ctrl+Alt+F\nPre-compose: Ctrl+Shift+C", pinned: false });
   const leave = add({ kind: "task", title: "Apply for annual leave", body: "Forms submitted, waiting on manager approval.", status: "in_progress", stage: "Forms submitted", waitingOn: "Manager", followUpOn: dateOffset(3), dueOn: dateOffset(7) });
   const laundry = add({ kind: "task", title: "Clothes at laundry", body: "Sparkle Laundry, ready Friday.", status: "waiting", waitingOn: "Sparkle Laundry", followUpOn: dateOffset(3) });
   const money = add({ kind: "note", title: "Money for Ahmed", body: "Save 200 THB from Oct, Nov and Dec salary. Give 600 when we meet.", dueOn: dateOffset(30) });
@@ -148,7 +148,6 @@ export const browser = {
       else list = list.filter((i) => !i.archivedAt);
       if (filter?.kind) list = list.filter((i) => i.kind === filter.kind);
       if (filter?.status) list = list.filter((i) => i.status === filter.status);
-      if (filter?.pinned !== undefined) list = list.filter((i) => i.pinned === filter.pinned);
       if (filter?.search) {
         const q = filter.search.toLowerCase();
         list = list.filter((i) => i.title.toLowerCase().includes(q) || i.body.toLowerCase().includes(q));
@@ -157,7 +156,7 @@ export const browser = {
         const tag = s.tags.find((t) => t.name === filter.tag);
         list = list.filter((i) => tag && s.itemTags.some(([a, b]) => a === i.id && b === tag.id));
       }
-      list.sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder || a.id - b.id);
+      list.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
       return list.map((i) => withCounts(s, i));
     },
     get(id: number): Item {
@@ -216,13 +215,6 @@ export const browser = {
     },
     complete(id: number) { return this.setStatus(id, "done"); },
     reopen(id: number) { return this.setStatus(id, "todo"); },
-    pin(id: number, pinned: boolean): Item {
-      const s = load();
-      const it = s.items.find((i) => i.id === id)!;
-      it.pinned = pinned;
-      touch(it); save(s);
-      return withCounts(s, it);
-    },
     archive(id: number): Item { return this.update(id, { archived: true }); },
     delete(id: number): void {
       const s = load();

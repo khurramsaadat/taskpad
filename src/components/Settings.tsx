@@ -20,13 +20,7 @@ const DEFAULTS: Record<string, string> = {
   noteReviewDays: "60",
 };
 
-interface ToggleDef {
-  key: string;
-  label: string;
-  description: string;
-  desktopOnly?: boolean;
-}
-
+interface ToggleDef { key: string; label: string; description: string; desktopOnly?: boolean }
 const TOGGLES: ToggleDef[] = [
   { key: "markdownBody", label: "Render markdown in bodies", description: "Lite formatting: **bold**, - bullets, [[links]]." },
   { key: "dailyNotes", label: "Daily notes", description: "Ensure a dated note exists on launch." },
@@ -50,7 +44,8 @@ const FEATURES: Array<[string, string]> = [
   ["Recurring tasks", "Daily, weekdays, weekly or every N days; missed instances roll into today."],
   ["Checklists & tags", "Steps with progress, plus tags, contexts (@) and spaces (+)."],
   ["Drawing", "Pen, highlighter, eraser, shapes, arrows and text on an expanded canvas."],
-  ["Daily notes", "A dated note with markdown-lite formatting and version history."],
+  ["Daily notes", "A dated note with markdown-lite formatting, linked tasks and version history."],
+  ["Note templates", "Meeting, 1:1, Weekly review, Daily standup, Blank — or make your own."],
   ["Smart lists", "Overdue & high, Waiting on someone, No due date, Due this week, Urgent."],
   ["Views", "Wall (masonry), Board (Kanban), Today, Templates, Archive."],
   ["Tray & hotkey", "System-tray counts and Ctrl+Alt+N quick capture from any app."],
@@ -62,12 +57,13 @@ const SHORTCUTS: Array<[string, string]> = [
   ["N", "New note"],
   ["Ctrl+K  /  /", "Command palette"],
   ["Ctrl+Alt+N", "Quick capture (desktop)"],
+  ["Ctrl+Z / Ctrl+Shift+Z", "Undo / Redo"],
   ["1 – 4", "Set status of selected task"],
-  ["P", "Pin selected card"],
   ["Esc", "Close drawer / dialog"],
-  ["Ctrl+Z", "Undo last action"],
   ["Win+H", "Windows voice typing (desktop)"],
 ];
+
+type UpdateStep = "idle" | "checking" | "found" | "downloading" | "ready" | "installing" | "error";
 
 export default function Settings({ onChanged }: { onChanged?: () => void }) {
   const [status, setStatus] = useState<string | null>(null);
@@ -76,10 +72,13 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const importMode = useRef<"merge" | "replace">("merge");
 
+  const [updateStep, setUpdateStep] = useState<UpdateStep>("idle");
+  const [updateVersion, setUpdateVersion] = useState("");
+  const [updateNotes, setUpdateNotes] = useState("");
+  const [progress, setProgress] = useState(0);
+
   useEffect(() => {
-    const local = Object.fromEntries(
-      Object.keys(DEFAULTS).map((k) => [k, getLocalSetting(k, DEFAULTS[k])]),
-    );
+    const local = Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, getLocalSetting(k, DEFAULTS[k])]));
     setSettings((prev) => ({ ...prev, ...local }));
     api.settings.all().then((s) => setSettings((prev) => ({ ...prev, ...s }))).catch(() => {});
   }, []);
@@ -87,11 +86,7 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
   async function toggle(key: string, value: boolean) {
     setSettings((prev) => ({ ...prev, [key]: String(value) }));
     setLocalSetting(key, String(value));
-    try {
-      await api.settings.set(key, String(value));
-    } catch (e) {
-      setStatus(String(e));
-    }
+    try { await api.settings.set(key, String(value)); } catch (e) { setStatus(String(e)); }
     window.dispatchEvent(new Event("taskpad-settings"));
   }
 
@@ -104,16 +99,81 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
     window.dispatchEvent(new Event("taskpad-settings"));
   }
 
+  // ---- Update flow with explicit visual feedback and acknowledgement ----
+  async function checkForUpdate() {
+    if (!isTauri) {
+      setStatus("To get updates, download and install the Windows app from this site.");
+      return;
+    }
+    setUpdateStep("checking");
+    setStatus(null);
+    try {
+      const { check } = await import("@tauri-apps/plugin-updater");
+      const update = await check();
+      if (!update) {
+        setUpdateStep("idle");
+        setStatus("You're on the latest version.");
+        return;
+      }
+      setUpdateVersion(update.version);
+      setUpdateNotes(update.body || "");
+      setUpdateStep("found");
+    } catch (e) {
+      setUpdateStep("error");
+      setStatus(String(e));
+    }
+  }
+
+  async function downloadUpdate() {
+    if (!isTauri) return;
+    setUpdateStep("downloading");
+    setProgress(0);
+    try {
+      const { check } = await import("@tauri-apps/plugin-updater");
+      const update = await check();
+      if (!update) { setUpdateStep("idle"); return; }
+      let total = 0;
+      let downloaded = 0;
+      await update.download((event) => {
+        if (event.event === "Started") {
+          total = event.data.contentLength ?? 0;
+        } else if (event.event === "Progress") {
+          downloaded += event.data.chunkLength;
+          setProgress(total ? Math.min(100, Math.round((downloaded / total) * 100)) : Math.min(95, Math.round(downloaded / 1024 / 10)));
+        } else if (event.event === "Finished") {
+          setProgress(100);
+        }
+      });
+      setProgress(100);
+      setUpdateStep("ready");
+    } catch (e) {
+      setUpdateStep("error");
+      setStatus(String(e));
+    }
+  }
+
+  async function installUpdate() {
+    if (!isTauri) return;
+    setUpdateStep("installing");
+    try {
+      const { check } = await import("@tauri-apps/plugin-updater");
+      const update = await check();
+      if (update) await update.install();
+    } catch (e) {
+      setUpdateStep("error");
+      setStatus(String(e));
+    }
+  }
+
+  // ---- Data helpers ----
   async function saveDesktop(path: string) {
     const mod = await import("@tauri-apps/plugin-dialog");
     return mod.save({ filters: [{ name: "JSON", extensions: ["json"] }], defaultPath: path });
   }
-
   async function openDesktop() {
     const mod = await import("@tauri-apps/plugin-dialog");
     return mod.open({ filters: [{ name: "JSON", extensions: ["json"] }], multiple: false });
   }
-
   async function doExport() {
     try {
       if (isTauri) {
@@ -126,25 +186,16 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
         const blob = new Blob([json], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = url;
-        a.download = "taskpad-export.json";
-        a.click();
+        a.href = url; a.download = "taskpad-export.json"; a.click();
         URL.revokeObjectURL(url);
         setStatus("Exported to your Downloads folder.");
       }
-    } catch (e) {
-      setStatus(String(e));
-    }
+    } catch (e) { setStatus(String(e)); }
   }
-
   function pickImport(mode: "merge" | "replace") {
     if (isTauri) doImportDesktop(mode);
-    else {
-      importMode.current = mode;
-      fileRef.current?.click();
-    }
+    else { importMode.current = mode; fileRef.current?.click(); }
   }
-
   async function doImportDesktop(mode: "merge" | "replace") {
     try {
       const path = await openDesktop();
@@ -152,11 +203,8 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
       const n = await api.data.importFrom(path, mode);
       setStatus(`Imported ${n} items (${mode}).`);
       onChanged?.();
-    } catch (e) {
-      setStatus(String(e));
-    }
+    } catch (e) { setStatus(String(e)); }
   }
-
   async function onFileChosen(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -166,55 +214,17 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
       const n = await api.data.import(json, importMode.current);
       setStatus(`Imported ${n} items (${importMode.current}).`);
       onChanged?.();
-    } catch (err) {
-      setStatus(String(err));
-    }
+    } catch (err) { setStatus(String(err)); }
   }
-
   async function doBackup() {
-    if (!isTauri) {
-      setStatus("Backups are a desktop feature. Use Export JSON here instead.");
-      return;
-    }
-    try {
-      const p = await api.data.backup();
-      setStatus(`Backup written to ${p}`);
-    } catch (e) {
-      setStatus(String(e));
-    }
+    if (!isTauri) { setStatus("Backups are a desktop feature. Use Export JSON here instead."); return; }
+    try { const p = await api.data.backup(); setStatus(`Backup written to ${p}`); }
+    catch (e) { setStatus(String(e)); }
   }
-
   async function openFolder() {
-    if (!isTauri) {
-      setStatus("Your browser data lives in this browser's localStorage.");
-      return;
-    }
-    try {
-      await api.data.openFolder();
-      setStatus("Opened data folder.");
-    } catch (e) {
-      setStatus(String(e));
-    }
-  }
-
-  async function checkUpdate() {
-    if (!isTauri) {
-      setStatus("To get updates, download and install the Windows app from this site.");
-      return;
-    }
-    try {
-      const { check } = await import("@tauri-apps/plugin-updater");
-      const u = await check();
-      if (u) {
-        setStatus(`Update ${u.version} available. Downloading…`);
-        await u.downloadAndInstall();
-        setStatus("Update installed. Restarting…");
-      } else {
-        setStatus("You're on the latest version.");
-      }
-    } catch (e) {
-      setStatus(String(e));
-    }
+    if (!isTauri) { setStatus("Your browser data lives in this browser's localStorage."); return; }
+    try { await api.data.openFolder(); setStatus("Opened data folder."); }
+    catch (e) { setStatus(String(e)); }
   }
 
   return (
@@ -230,6 +240,77 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
       {status && <p className="rounded-lg bg-[var(--color-card)] p-3 text-sm">{status}</p>}
       <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onFileChosen} />
 
+      {/* Updates first so users find it immediately */}
+      <section className="rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-4">
+        <h2 className="mb-3 text-sm font-semibold">Updates</h2>
+        <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] p-3 text-sm">
+          {updateStep === "idle" && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[var(--color-ink-soft)]">Check Netlify for a newer version.</span>
+              <button onClick={checkForUpdate} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)]">Check for updates</button>
+            </div>
+          )}
+          {updateStep === "checking" && (
+            <div className="flex items-center gap-3">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--color-line)] border-t-[var(--color-status-progress)]" />
+              <span>Checking for updates…</span>
+            </div>
+          )}
+          {updateStep === "found" && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 font-semibold text-[var(--color-status-progress)]">
+                <span className="h-2 w-2 rounded-full bg-[var(--color-status-progress)]" />
+                Update {updateVersion} available
+              </div>
+              {updateNotes && <p className="whitespace-pre-wrap text-xs text-[var(--color-muted)]">{updateNotes.slice(0, 400)}</p>}
+              <p className="text-xs text-[var(--color-ink-soft)]">
+                Downloading and installing will close and reopen Taskpad. Your notes stay on this PC.
+              </p>
+              <div className="flex gap-2">
+                <button onClick={downloadUpdate} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)]">Download update</button>
+                <button onClick={() => setUpdateStep("idle")} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Cancel</button>
+              </div>
+            </div>
+          )}
+          {updateStep === "downloading" && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs"><span>Downloading update…</span><span>{progress}%</span></div>
+              <div className="h-2 overflow-hidden rounded-full bg-[var(--color-line)]">
+                <div className="h-full rounded-full bg-[var(--color-status-progress)] transition-all" style={{ width: `${progress}%` }} />
+              </div>
+            </div>
+          )}
+          {updateStep === "ready" && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 font-semibold text-[var(--color-status-done)]">
+                <span className="h-2 w-2 rounded-full bg-[var(--color-status-done)]" />
+                Download complete — ready to install
+              </div>
+              <p className="text-xs text-[var(--color-ink-soft)]">
+                Clicking below will close Taskpad and reopen it with version {updateVersion}. Save any work first.
+              </p>
+              <div className="flex gap-2">
+                <button onClick={installUpdate} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)]">Install &amp; reopen</button>
+                <button onClick={() => setUpdateStep("idle")} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Later</button>
+              </div>
+            </div>
+          )}
+          {updateStep === "installing" && (
+            <div className="flex items-center gap-3">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--color-line)] border-t-[var(--color-status-done)]" />
+              <span>Installing — Taskpad will close and reopen shortly…</span>
+            </div>
+          )}
+          {updateStep === "error" && (
+            <div className="space-y-2">
+              <span className="text-red-600">Update failed.</span>
+              <button onClick={() => setUpdateStep("idle")} className="ml-2 rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Try again</button>
+            </div>
+          )}
+        </div>
+        {!isTauri && <p className="mt-2 text-xs text-[var(--color-muted)]">Updates are managed by the installed Windows app.</p>}
+      </section>
+
       <section className="rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-4">
         <h2 className="mb-3 text-sm font-semibold">Features</h2>
         <p className="mb-3 text-xs text-[var(--color-muted)]">Optional features. Turn on or off — most apply immediately; desktop-only ones apply on next launch.</p>
@@ -238,12 +319,7 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
             const on = settings[t.key] === "true";
             return (
               <label key={t.key} className="flex items-start gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  checked={on}
-                  onChange={(e) => toggle(t.key, e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                />
+                <input type="checkbox" checked={on} onChange={(e) => toggle(t.key, e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   <span className="block font-medium">{t.label}</span>
                   <span className="block text-xs text-[var(--color-muted)]">{t.description}</span>
@@ -295,16 +371,6 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
       </section>
 
       <section className="rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-4">
-        <h2 className="mb-3 text-sm font-semibold">Updates</h2>
-        <button onClick={checkUpdate} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">
-          Check for updates
-        </button>
-        <p className="mt-2 text-xs text-[var(--color-muted)]">
-          Updates are signed and hosted on Netlify. You approve each one before install.
-        </p>
-      </section>
-
-      <section className="rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-4">
         <h2 className="mb-3 text-sm font-semibold">Reset</h2>
         {confirmReset ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -313,9 +379,7 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
             <button onClick={() => setConfirmReset(false)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Cancel</button>
           </div>
         ) : (
-          <button onClick={() => setConfirmReset(true)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">
-            Reset all settings to defaults
-          </button>
+          <button onClick={() => setConfirmReset(true)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Reset all settings to defaults</button>
         )}
       </section>
     </div>

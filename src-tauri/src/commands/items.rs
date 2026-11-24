@@ -74,10 +74,6 @@ pub fn list_items(db: State<'_, Db>, filter: Option<ItemFilter>) -> Result<Vec<I
         sql.push_str(" AND status = ?");
         args.push(Box::new(s.clone()));
     }
-    if let Some(p) = f.pinned {
-        sql.push_str(" AND pinned = ?");
-        args.push(Box::new(if p { 1i64 } else { 0 }));
-    }
     if let Some(q) = &f.search {
         sql.push_str(" AND (title LIKE ? OR body LIKE ?)");
         let like = format!("%{}%", q);
@@ -101,7 +97,7 @@ pub fn list_items(db: State<'_, Db>, filter: Option<ItemFilter>) -> Result<Vec<I
         args.push(Box::new(today));
     }
 
-    sql.push_str(" ORDER BY pinned DESC, sort_order ASC, id ASC");
+    sql.push_str(" ORDER BY sort_order ASC, id ASC");
 
     let mut stmt = conn.prepare(&sql)?;
     let params: Vec<&dyn rusqlite::ToSql> = args.iter().map(|b| b.as_ref()).collect();
@@ -351,19 +347,6 @@ pub fn reopen_item(db: State<'_, Db>, id: i64) -> Result<Item, AppError> {
     set_item_status(db, id, "todo".to_string())
 }
 
-#[tauri::command]
-pub fn pin_item(db: State<'_, Db>, id: i64, pinned: bool) -> Result<Item, AppError> {
-    let conn = db.0.lock().map_err(|e| AppError {
-        code: "lock".into(),
-        message: e.to_string(),
-    })?;
-    conn.execute(
-        "UPDATE items SET pinned=?1, updated_at=?2 WHERE id=?3",
-        params![if pinned { 1 } else { 0 }, now_ms(), id],
-    )?;
-    let sql = format!("SELECT {} FROM items WHERE id = ?1", SELECT_COLS);
-    Ok(conn.query_row(&sql, params![id], row_to_item)?)
-}
 
 #[tauri::command]
 pub fn archive_item(db: State<'_, Db>, id: i64) -> Result<Item, AppError> {

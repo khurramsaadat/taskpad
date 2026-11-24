@@ -5,10 +5,11 @@ import { api, isTauri } from "@/lib/tauri";
 import type { Item, ItemStatus } from "@/lib/types";
 import { parseCapture, PRIORITY_LABEL, PRIORITY_COLOR, parsePriority } from "@/lib/priority";
 import { STATUS_CYCLE, STATUS_LABEL } from "@/lib/labels";
+import { cardBg } from "@/lib/card-colors";
 import { renderMarkdown } from "@/lib/markdown";
 import { getSetting, setSetting } from "@/lib/settings";
 import {
-  undoStore, recordStatus, recordPin, recordDelete, recordCreate, recordArchive,
+  undoStore, recordStatus, recordDelete, recordCreate, recordArchive,
 } from "@/lib/undo";
 import ItemDrawer from "@/components/ItemDrawer";
 import Board from "@/components/Board";
@@ -17,7 +18,7 @@ import Templates from "@/components/Templates";
 import Settings from "@/components/Settings";
 import CommandPalette, { type View } from "@/components/CommandPalette";
 
-type Filter = "all" | "tracked" | "keep" | "dated" | "checklists" | "sketches" | "priority";
+type Filter = "all" | "tracked" | "dated" | "checklists" | "sketches" | "priority";
 
 export default function Home() {
   const [items, setItems] = useState<Item[]>([]);
@@ -108,8 +109,6 @@ export default function Home() {
     switch (filter) {
       case "tracked":
         return list.filter((i) => i.kind === "task");
-      case "keep":
-        return list.filter((i) => i.pinned);
       case "dated":
         return list.filter((i) => !!i.dueOn || !!i.followUpOn);
       case "checklists":
@@ -139,8 +138,6 @@ export default function Home() {
     const list = SMART_LISTS.find((s) => s.id === smart);
     return list ? filtered.filter(list.test) : filtered;
   }, [filtered, smart, SMART_LISTS]);
-
-  const pinnedItems = useMemo(() => items.filter((i) => i.pinned), [items]);
 
   const archiveNudge = getSetting("archiveNudge", "true") === "true";
   const staleNotes = useMemo(() => {
@@ -293,12 +290,6 @@ export default function Home() {
     await refresh();
   }
 
-  async function togglePin(item: Item) {
-    const after = await api.items.pin(item.id, !item.pinned);
-    recordPin(item, after);
-    await refresh();
-  }
-
   function remove(item: Item) {
     setDeleteTarget(item);
   }
@@ -375,22 +366,6 @@ export default function Home() {
               </div>
             )}
 
-            {pinnedItems.length > 0 && (
-              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-[var(--color-line)] bg-[var(--color-card)]/60 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">Keep</span>
-                {pinnedItems.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => setEditing(item)}
-                    className="rounded-md border border-[var(--color-line)] bg-[var(--color-paper)] px-2 py-1 text-xs hover:shadow-sm"
-                    title={item.body || item.title}
-                  >
-                    {item.title}
-                  </button>
-                ))}
-              </div>
-            )}
-
             {(tags.some((t) => t.name.startsWith("@")) || tags.some((t) => t.name.startsWith("+"))) && (
               <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-[var(--color-card)]/60 p-2 text-xs">
                 {(["@", "+"] as const).map((prefix) => {
@@ -431,7 +406,7 @@ export default function Home() {
             </div>
 
             <div className="mb-4 flex flex-wrap gap-2">
-              {(["all", "tracked", "keep", "dated", "checklists", "sketches", "priority"] as Filter[]).map((f) => (
+              {(["all", "tracked", "dated", "checklists", "sketches", "priority"] as Filter[]).map((f) => (
                 <button
                   key={f}
                   onClick={() => setFilter(f)}
@@ -441,7 +416,7 @@ export default function Home() {
                       : "bg-[var(--color-card)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                   }`}
                 >
-                  {f === "all" ? "Everything" : f === "tracked" ? "Tracked" : f === "keep" ? "Keep" : f === "dated" ? "Dated" : f === "checklists" ? "Checklists" : f === "sketches" ? "Sketches" : "Priority"}
+                  {f === "all" ? "Everything" : f === "tracked" ? "Tracked" : f === "dated" ? "Dated" : f === "checklists" ? "Checklists" : f === "sketches" ? "Sketches" : "Priority"}
                   {f === "all" ? ` · ${items.length}` : ""}
                 </button>
               ))}
@@ -456,7 +431,8 @@ export default function Home() {
                 <article
                   key={item.id}
                   onDoubleClick={() => setEditing(item)}
-                  className="group mb-3 break-inside-avoid rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-card)] p-4 shadow-sm transition hover:shadow-md"
+                  className="group mb-3 break-inside-avoid rounded-[var(--radius-card)] border border-[var(--color-line)] p-4 shadow-sm transition hover:shadow-md"
+                  style={{ background: cardBg(item) }}
                 >
                   <div className="mb-2 flex items-center gap-2">
                     <span
@@ -478,7 +454,9 @@ export default function Home() {
                     {parsePriority(item.priority) >= 2 && (
                       <span className="inline-block h-2 w-2 rounded-full" style={{ background: PRIORITY_COLOR[parsePriority(item.priority)] }} title={PRIORITY_LABEL[parsePriority(item.priority)]} />
                     )}
-                    {item.pinned && <span className="text-[10px] text-[var(--color-status-waiting)]">pinned</span>}
+                    <span className="ml-auto text-[10px] text-[var(--color-muted)]" title={`Added ${new Date(item.createdAt).toLocaleString()}`}>
+                      added {new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                    </span>
                     {item.checklistCount > 0 && (
                       <span className="text-[10px] text-[var(--color-muted)]">
                         ☑ {item.checklistCount}
@@ -489,15 +467,12 @@ export default function Home() {
                         {(bodyModes.get(item.id) ?? markdownBody) ? "Aa" : "</>"}
                       </button>
                     )}
-                    <button onClick={() => togglePin(item)} className={`text-xs text-[var(--color-muted)] opacity-60 transition hover:text-[var(--color-ink)] group-hover:opacity-100 focus:opacity-100 ${item.body ? "" : "ml-auto"}`} title="Pin">
-                      📌
-                    </button>
                   </div>
-                  <h3 className="mb-1 font-semibold leading-tight">{item.title}</h3>
+                  <h3 className="mb-1 text-sm font-semibold leading-tight">{item.title}</h3>
                   {item.body && ((bodyModes.get(item.id) ?? markdownBody) ? (
-                    <div className="text-[var(--color-ink-soft)]" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
+                    <div className="text-xs text-[var(--color-ink-soft)] [&_p]:text-xs [&_li]:text-xs [&_div]:text-xs" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
                   ) : (
-                    <p className="whitespace-pre-wrap text-sm text-[var(--color-ink-soft)]">{item.body}</p>
+                    <p className="whitespace-pre-wrap text-xs text-[var(--color-ink-soft)]">{item.body}</p>
                   ))}
                   {item.drawingThumb && (
                     <img
