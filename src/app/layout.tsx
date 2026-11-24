@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import "@fontsource/permanent-marker/400.css";
+import "@fontsource/caveat/400.css";
+import "@fontsource/caveat/600.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

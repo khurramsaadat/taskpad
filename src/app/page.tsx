@@ -5,7 +5,7 @@ import { api, isTauri } from "@/lib/tauri";
 import type { Item, ItemStatus } from "@/lib/types";
 import { parseCapture, PRIORITY_LABEL, PRIORITY_COLOR, parsePriority } from "@/lib/priority";
 import { STATUS_CYCLE, STATUS_LABEL } from "@/lib/labels";
-import { cardBg } from "@/lib/card-colors";
+import { cardColor, cardRotation } from "@/lib/card-colors";
 import { renderMarkdown } from "@/lib/markdown";
 import { getSetting, setSetting } from "@/lib/settings";
 import {
@@ -434,48 +434,33 @@ export default function Home() {
                 <article
                   key={item.id}
                   onDoubleClick={() => setEditing(item)}
-                  className="group mb-3 break-inside-avoid rounded-[var(--radius-card)] border border-[var(--color-line)] p-4 shadow-sm transition hover:shadow-md"
-                  style={{ background: cardBg(item) }}
+                  className="sticky group mb-4 break-inside-avoid border border-black/10 p-4"
+                  style={{ background: cardColor(item), transform: `rotate(${cardRotation(item)})` }}
                 >
-                  <div className="mb-2 flex items-center gap-2">
-                    <span
-                      className={`inline-block h-2 w-2 rounded-full ${
-                        item.kind === "note"
-                          ? "bg-[var(--color-muted)]"
-                          : item.status === "todo"
-                            ? "bg-[var(--color-status-todo)]"
-                            : item.status === "in_progress"
-                              ? "bg-[var(--color-status-progress)]"
-                              : item.status === "waiting"
-                                ? "bg-[var(--color-status-waiting)]"
-                                : "bg-[var(--color-status-done)]"
-                      }`}
-                    />
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                  <div className="mb-2 flex items-start gap-2 text-black">
+                    <span className="text-[10px] italic leading-tight">
                       {item.kind === "note" ? "Note" : STATUS_LABEL[item.status!]}
                     </span>
-                    {parsePriority(item.priority) >= 2 && (
-                      <span className="inline-block h-2 w-2 rounded-full" style={{ background: PRIORITY_COLOR[parsePriority(item.priority)] }} title={PRIORITY_LABEL[parsePriority(item.priority)]} />
-                    )}
-                    <span className="ml-auto text-[10px] text-[var(--color-muted)]" title={`Added ${new Date(item.createdAt).toLocaleString()}`}>
-                      added {new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-                    </span>
-                    {item.checklistCount > 0 && (
-                      <span className="text-[10px] text-[var(--color-muted)]">
-                        ☑ {item.checklistCount}
+                    <div className="ml-auto flex items-center gap-2">
+                      {parsePriority(item.priority) >= 2 && (
+                        <span className="inline-block h-2 w-2 rounded-full" style={{ background: PRIORITY_COLOR[parsePriority(item.priority)] }} title={PRIORITY_LABEL[parsePriority(item.priority)]} />
+                      )}
+                      {item.checklistCount > 0 && <span className="text-[10px]">☑ {item.checklistCount}</span>}
+                      <span className="text-[10px]" title={`Added ${new Date(item.createdAt).toLocaleString()}`}>
+                        {new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
                       </span>
-                    )}
-                    {item.body && (
-                      <button onClick={() => togglePreview(item.id)} className="ml-auto rounded px-1 text-[10px] text-[var(--color-muted)] opacity-60 transition hover:text-[var(--color-ink)] group-hover:opacity-100 focus:opacity-100" title="Toggle preview / raw body">
-                        {(bodyModes.get(item.id) ?? markdownBody) ? "Aa" : "</>"}
-                      </button>
-                    )}
+                      {item.body && (
+                        <button onClick={() => togglePreview(item.id)} className="rounded px-1 text-[10px] opacity-60 transition hover:opacity-100 group-hover:opacity-100 focus:opacity-100" title="Toggle preview / raw body">
+                          {(bodyModes.get(item.id) ?? markdownBody) ? "Aa" : "</>"}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <h3 className="mb-1 text-sm font-semibold leading-tight">{item.title}</h3>
+                  <h3 className="mb-2 font-hand text-lg leading-tight text-black">{item.title}</h3>
                   {item.body && ((bodyModes.get(item.id) ?? markdownBody) ? (
-                    <div className="text-xs text-[var(--color-ink-soft)] [&_p]:text-xs [&_li]:text-xs [&_div]:text-xs" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
+                    <div className="text-xs text-black [&_p]:text-xs [&_li]:text-xs [&_div]:text-xs [&_a]:text-black" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
                   ) : (
-                    <p className="whitespace-pre-wrap text-xs text-[var(--color-ink-soft)]">{item.body}</p>
+                    <p className="whitespace-pre-wrap text-xs text-black">{item.body}</p>
                   ))}
                   {item.drawingThumb && (
                     <img
@@ -484,25 +469,21 @@ export default function Home() {
                       className="mt-2 w-full rounded-md border border-[var(--color-line)]"
                     />
                   )}
-                  {item.stage && (
-                    <p className="mt-1 text-xs italic text-[var(--color-muted)]">stage: {item.stage}</p>
-                  )}
-                  {item.waitingOn && (
-                    <p className="mt-1 text-xs text-[var(--color-status-waiting)]">waiting on {item.waitingOn}</p>
-                  )}
+                  {item.stage && <p className="mt-1 text-xs italic text-black">stage: {item.stage}</p>}
+                  {item.waitingOn && <p className="mt-1 text-xs text-black">waiting on {item.waitingOn}</p>}
                   {(item.dueOn || item.followUpOn) && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {item.dueOn && <span className="rounded bg-[var(--color-paper)] px-1.5 py-0.5 text-[10px] text-[var(--color-ink-soft)]">due {item.dueOn}</span>}
-                      {item.followUpOn && <span className="rounded bg-[var(--color-paper)] px-1.5 py-0.5 text-[10px] text-[var(--color-status-waiting)]">follow up {item.followUpOn}</span>}
+                      {item.dueOn && <span className="bg-black/10 px-1.5 py-0.5 text-[10px] text-black">due {item.dueOn}</span>}
+                      {item.followUpOn && <span className="bg-black/10 px-1.5 py-0.5 text-[10px] text-black">follow up {item.followUpOn}</span>}
                     </div>
                   )}
-                  <div className="mt-3 flex items-center gap-2 text-xs">
+                  <div className="mt-3 flex items-center gap-2 text-xs text-black">
                     {item.kind === "task" && (
-                      <button onClick={() => cycleStatus(item)} className="rounded-md border border-[var(--color-line)] px-2 py-1 text-[var(--color-ink-soft)] hover:bg-[var(--color-paper)]">
+                      <button onClick={() => cycleStatus(item)} className="border border-black/30 px-2 py-1 text-black hover:bg-black/10">
                         Advance →
                       </button>
                     )}
-                    <button onClick={() => remove(item)} className="ml-auto text-[var(--color-muted)] opacity-60 transition hover:text-red-500 group-hover:opacity-100 focus:opacity-100">
+                    <button onClick={() => remove(item)} className="ml-auto opacity-50 transition hover:opacity-100">
                       Delete
                     </button>
                   </div>

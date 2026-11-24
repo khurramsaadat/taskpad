@@ -15,7 +15,7 @@ import {
 import { SortableContext, verticalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { recordStatus } from "@/lib/undo";
-import { cardBg } from "@/lib/card-colors";
+import { cardColor, cardRotation } from "@/lib/card-colors";
 import { api } from "@/lib/tauri";
 import type { Item, ItemStatus } from "@/lib/types";
 
@@ -39,19 +39,16 @@ function SortableCard({ item, onOpen }: { item: Item; onOpen: (i: Item) => void 
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
       <div
         onDoubleClick={() => onOpen(item)}
-        className="mb-2 cursor-grab rounded-[var(--radius-card)] border border-[var(--color-line)] p-3 shadow-sm active:cursor-grabbing"
-        style={{ background: cardBg(item) }}
+        className="sticky mb-3 cursor-grab border border-black/10 p-3 active:cursor-grabbing"
+        style={{ background: cardColor(item), transform: `rotate(${cardRotation(item)})` }}
       >
-        <div className="mb-1 flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full" style={{ background: colorFor(item.status) }} />
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-            {item.status ?? "task"}
-          </span>
+        <div className="mb-1 flex items-center justify-end text-black">
+          <span className="text-[10px] italic">{item.status ?? "task"}</span>
         </div>
-        <h3 className="font-semibold leading-tight">{item.title}</h3>
-        {item.body && <p className="mt-1 line-clamp-2 text-xs text-[var(--color-ink-soft)]">{item.body}</p>}
-        {item.waitingOn && <p className="mt-1 text-xs text-[var(--color-status-waiting)]">waiting on {item.waitingOn}</p>}
-        {item.followUpOn && <p className="mt-1 text-xs text-[var(--color-muted)]">follow up {item.followUpOn}</p>}
+        <h3 className="font-hand text-base leading-tight text-black">{item.title}</h3>
+        {item.body && <p className="mt-1 line-clamp-2 text-xs text-black">{item.body}</p>}
+        {item.waitingOn && <p className="mt-1 text-xs text-black">waiting on {item.waitingOn}</p>}
+        {item.followUpOn && <p className="mt-1 text-xs text-black">follow up {item.followUpOn}</p>}
       </div>
     </div>
   );
@@ -161,8 +158,8 @@ export default function Board({ items, onOpen, onChanged }: Props) {
       </div>
       <DragOverlay>
         {activeItem ? (
-          <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] p-3 shadow-lg" style={{ background: cardBg(activeItem) }}>
-            <h3 className="font-semibold leading-tight">{activeItem.title}</h3>
+          <div className="sticky border border-black/10 p-3" style={{ background: cardColor(activeItem) }}>
+            <h3 className="font-hand text-base leading-tight text-black">{activeItem.title}</h3>
           </div>
         ) : null}
       </DragOverlay>

@@ -11,13 +11,14 @@
   --color-status-progress: #3b73c9;
   --color-status-waiting: #c58a20;
   --color-status-done: #3f8f5f;
-  --color-card-note: #fdf6d8;
-  --color-card-todo: #efe9da;
-  --color-card-progress: #dfeaf8;
-  --color-card-waiting: #fbe9c2;
-  --color-card-done: #dcefdc;
-  --radius-card: 12px;
+  --sticky-yellow: #fdf5a3;
+  --sticky-orange: #fbd767;
+  --sticky-pink: #ffbdf2;
+  --sticky-blue: #80caff;
+  --sticky-green: #85e0a3;
+  --radius-card: 0px;
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-hand: "Permanent Marker", "Caveat", cursive;
   --font-mono: "Cascadia Code", "Consolas", monospace;
 }
 
@@ -33,11 +34,11 @@
     --color-ink-soft: #b3aa9a;
     --color-line: #3a352d;
     --color-muted: #8a8274;
-    --color-card-note: #3a3520;
-    --color-card-todo: #3a352d;
-    --color-card-progress: #24324a;
-    --color-card-waiting: #40341b;
-    --color-card-done: #243c2b;
+    --sticky-yellow: #6b6330;
+    --sticky-orange: #6d5a1f;
+    --sticky-pink: #6b3c66;
+    --sticky-blue: #2c4a63;
+    --sticky-green: #2c5136;
   }
 }
 
@@ -56,4 +57,36 @@ body {
 
 * {
   box-sizing: border-box;
+}
+
+/* Sticky note: glued at the top, slightly loose at the bottom */
+.sticky {
+  position: relative;
+  border-radius: 0;
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.08),
+    0 3px 4px rgba(0, 0, 0, 0.05),
+    0 8px 12px rgba(0, 0, 0, 0.06);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.sticky::after {
+  content: "";
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: -3px;
+  height: 8px;
+  background: inherit;
+  filter: blur(1px);
+  box-shadow: 0 6px 8px rgba(0, 0, 0, 0.10);
+  z-index: -1;
+  transform: perspective(200px) rotateX(12deg);
+  transform-origin: top center;
+  pointer-events: none;
+}
+.sticky:hover {
+  box-shadow:
+    0 2px 2px rgba(0, 0, 0, 0.10),
+    0 6px 10px rgba(0, 0, 0, 0.07),
+    0 14px 22px rgba(0, 0, 0, 0.08);
 }
