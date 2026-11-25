@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "@/lib/types";
-import { PRIORITY_LABEL, parsePriority } from "@/lib/priority";
 import { STATUS_LABEL } from "@/lib/labels";
 
 export type View = "wall" | "board" | "today" | "templates" | "settings";
@@ -43,7 +42,7 @@ export default function CommandPalette({ items, onClose, onOpenItem, onNew, onSe
     const cards: Action[] = items.map((item) => ({
       id: `item-${item.id}`,
       label: item.title,
-      hint: item.kind === "note" ? "note" : `${item.status}${parsePriority(item.priority) >= 2 ? ` · ${PRIORITY_LABEL[parsePriority(item.priority)]}` : ""}`,
+      hint: item.kind === "note" ? "note" : item.status ?? undefined,
       group: "Cards",
       run: () => onOpenItem(item),
     }));

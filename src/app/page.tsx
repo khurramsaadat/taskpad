@@ -3,13 +3,13 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { api, isTauri } from "@/lib/tauri";
 import type { Item, ItemStatus } from "@/lib/types";
-import { parseCapture, PRIORITY_LABEL, PRIORITY_COLOR, parsePriority } from "@/lib/priority";
+import { parseCapture } from "@/lib/priority";
 import { STATUS_CYCLE, STATUS_LABEL } from "@/lib/labels";
 import { cardColor, cardRotation } from "@/lib/card-colors";
 import { renderMarkdown } from "@/lib/markdown";
 import { getSetting, setSetting } from "@/lib/settings";
 import {
-  undoStore, recordStatus, recordDelete, recordCreate, recordArchive,
+  undoStore, recordStatus, recordCreate, recordArchive,
 } from "@/lib/undo";
 import ItemDrawer from "@/components/ItemDrawer";
 import Board from "@/components/Board";
@@ -18,7 +18,7 @@ import Templates from "@/components/Templates";
 import Settings from "@/components/Settings";
 import CommandPalette, { type View } from "@/components/CommandPalette";
 
-type Filter = "all" | "tracked" | "dated" | "checklists" | "sketches" | "priority";
+type Filter = "all" | "checklists" | "sketches";
 
 export default function Home() {
   const [items, setItems] = useState<Item[]>([]);
@@ -31,7 +31,6 @@ export default function Home() {
   const [archived, setArchived] = useState<Item[]>([]);
   const [captureKind, setCaptureKind] = useState<"note" | "task" | null>(null);
   const [captureTitle, setCaptureTitle] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState<Item | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [markdownBody, setMarkdownBody] = useState(getSetting("markdownBody", "true") === "true");
@@ -39,7 +38,6 @@ export default function Home() {
   const [whatsNew, setWhatsNew] = useState(false);
   const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false, lastLabel: "", redoLabel: "" });
   const [bodyModes, setBodyModes] = useState<Map<number, boolean>>(new Map());
-  const [smart, setSmart] = useState<string | null>(null);
   const [tags, setTags] = useState<import("@/lib/types").Tag[]>([]);
   const [uiScale, setUiScale] = useState(Number(getSetting("uiScale", "1")) || 1);
 
@@ -122,37 +120,14 @@ export default function Home() {
       );
     }
     switch (filter) {
-      case "tracked":
-        return list.filter((i) => i.kind === "task");
-      case "dated":
-        return list.filter((i) => !!i.dueOn || !!i.followUpOn);
       case "checklists":
         return list.filter((i) => i.checklistCount > 0);
       case "sketches":
         return list.filter((i) => !!i.drawing);
-      case "priority":
-        return list.filter((i) => parsePriority(i.priority) >= 2);
       default:
         return list;
     }
   }, [items, filter, search]);
-
-  const SMART_LISTS = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    return [
-      { id: "overdue-high", label: "Overdue & high", test: (i: Item) => !!i.dueOn && i.dueOn < today && parsePriority(i.priority) >= 2 && i.status !== "done" },
-      { id: "waiting", label: "Waiting on someone", test: (i: Item) => i.status === "waiting" },
-      { id: "no-due", label: "No due date", test: (i: Item) => !i.dueOn && !i.archivedAt },
-      { id: "this-week", label: "Due this week", test: (i: Item) => !!i.dueOn && i.dueOn <= new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10) && i.status !== "done" },
-      { id: "urgent", label: "Urgent", test: (i: Item) => parsePriority(i.priority) === 3 },
-    ];
-  }, []);
-
-  const smartItems = useMemo(() => {
-    if (!smart) return filtered;
-    const list = SMART_LISTS.find((s) => s.id === smart);
-    return list ? filtered.filter(list.test) : filtered;
-  }, [filtered, smart, SMART_LISTS]);
 
   const archiveNudge = getSetting("archiveNudge", "true") === "true";
   const staleNotes = useMemo(() => {
@@ -282,19 +257,6 @@ export default function Home() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  async function confirmDelete() {
-    if (!deleteTarget) return;
-    const [checks, tags] = await Promise.all([
-      api.checklists.list(deleteTarget.id),
-      api.tags.forItem(deleteTarget.id),
-    ]);
-    recordDelete(deleteTarget, checks, tags);
-    await api.items.delete(deleteTarget.id);
-    setDeleteTarget(null);
-    setToast(`Deleted "${deleteTarget.title}" · Undo`);
-    await refresh();
-  }
-
   async function cycleStatus(item: Item) {
     if (item.kind !== "task" || !item.status) return;
     const idx = STATUS_CYCLE.indexOf(item.status);
@@ -303,10 +265,6 @@ export default function Home() {
     recordStatus(item, after);
     setToast(`Moved to ${next} · Undo`);
     await refresh();
-  }
-
-  function remove(item: Item) {
-    setDeleteTarget(item);
   }
 
   async function createDailyNote() {
@@ -397,7 +355,7 @@ export default function Home() {
                       {group.map((t) => (
                         <button
                           key={t.id}
-                          onClick={() => { setSearch(t.name); setSmart(null); }}
+                          onClick={() => setSearch(t.name)}
                           className={`rounded-full border px-2 py-0.5 ${search === t.name ? "border-[var(--color-status-progress)]" : "border-[var(--color-line)]"}`}
                         >
                           {t.name}
@@ -410,21 +368,7 @@ export default function Home() {
             )}
 
             <div className="mb-4 flex flex-wrap gap-2">
-              {SMART_LISTS.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => setSmart(smart === s.id ? null : s.id)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                    smart === s.id ? "bg-[var(--color-status-progress)] text-white" : "bg-[var(--color-paper)] text-[var(--color-ink-soft)]"
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="mb-4 flex flex-wrap gap-2">
-              {(["all", "tracked", "dated", "checklists", "sketches", "priority"] as Filter[]).map((f) => (
+              {(["all", "checklists", "sketches"] as Filter[]).map((f) => (
                 <button
                   key={f}
                   onClick={() => setFilter(f)}
@@ -434,18 +378,18 @@ export default function Home() {
                       : "bg-[var(--color-card)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                   }`}
                 >
-                  {f === "all" ? "Everything" : f === "tracked" ? "Tracked" : f === "dated" ? "Dated" : f === "checklists" ? "Checklists" : f === "sketches" ? "Sketches" : "Priority"}
+                  {f === "all" ? "All" : f === "checklists" ? "Checklists" : "Sketches"}
                   {f === "all" ? ` · ${items.length}` : ""}
                 </button>
               ))}
             </div>
 
-            {smartItems.length === 0 && !loading && (
+            {filtered.length === 0 && !loading && (
               <p className="text-[var(--color-muted)]">Nothing matches this filter.</p>
             )}
 
             <div className="columns-2 gap-3 md:columns-3 lg:columns-4 xl:columns-5 2xl:columns-6">
-              {smartItems.map((item) => (
+              {filtered.map((item) => (
                 <article
                   key={item.id}
                   onDoubleClick={() => setEditing(item)}
@@ -457,9 +401,6 @@ export default function Home() {
                       {item.kind === "note" ? "Note" : STATUS_LABEL[item.status!]}
                     </span>
                     <div className="ml-auto flex items-center gap-2">
-                      {parsePriority(item.priority) >= 2 && (
-                        <span className="inline-block h-2 w-2 rounded-full" style={{ background: PRIORITY_COLOR[parsePriority(item.priority)] }} title={PRIORITY_LABEL[parsePriority(item.priority)]} />
-                      )}
                       {item.checklistCount > 0 && <span className="text-[10px]">☑ {item.checklistCount}</span>}
                       <span className="text-[10px]" title={`Added ${new Date(item.createdAt).toLocaleString()}`}>
                         {new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
@@ -497,9 +438,6 @@ export default function Home() {
                         Advance →
                       </button>
                     )}
-                    <button onClick={() => remove(item)} className="ml-auto opacity-50 transition hover:opacity-100">
-                      Delete
-                    </button>
                   </div>
                 </article>
               ))}
@@ -554,18 +492,13 @@ export default function Home() {
               value={captureTitle}
               onChange={(e) => setCaptureTitle(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") submitCapture(); }}
-              placeholder="e.g. laundry Friday !high @home"
+              placeholder="e.g. laundry Friday @home"
               className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] px-3 py-2 text-sm outline-none focus:border-[var(--color-status-progress)]"
             />
             {captureTitle.trim() && (
               <div className="mt-3 rounded-lg bg-[var(--color-paper)] p-2 text-xs">
                 <div className="font-medium">{parsedCapture.title || "…"}</div>
                 <div className="mt-1 flex flex-wrap gap-1">
-                  {parsedCapture.priority !== 1 && (
-                    <span className="rounded px-1.5 py-0.5 text-white" style={{ background: PRIORITY_COLOR[parsedCapture.priority] }}>
-                      {PRIORITY_LABEL[parsedCapture.priority]}
-                    </span>
-                  )}
                   {parsedCapture.dueOn && <span className="rounded bg-[var(--color-card)] px-1.5 py-0.5">due {parsedCapture.dueOn}</span>}
                   {parsedCapture.followUpOn && <span className="rounded bg-[var(--color-card)] px-1.5 py-0.5">check {parsedCapture.followUpOn}</span>}
                   {parsedCapture.waitingOn && <span className="rounded bg-[var(--color-card)] px-1.5 py-0.5">~{parsedCapture.waitingOn}</span>}
@@ -574,24 +507,11 @@ export default function Home() {
               </div>
             )}
             <p className="mt-2 text-[10px] text-[var(--color-muted)]">
-              !high !urgent · @context · +project · #tag · ~waiting · Friday · +3d · due:today · check:tomorrow
+              @context · +project · #tag · ~waiting · Friday · +3d · due:today · check:tomorrow
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button onClick={() => setCaptureKind(null)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Cancel</button>
               <button onClick={submitCapture} disabled={!captureTitle.trim()} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)] disabled:opacity-50">Add</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-[var(--color-card)] p-5 shadow-2xl">
-            <h2 className="mb-2 font-semibold">Delete this card?</h2>
-            <p className="mb-4 text-sm text-[var(--color-ink-soft)]">"{deleteTarget.title}" will be removed permanently.</p>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setDeleteTarget(null)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Cancel</button>
-              <button onClick={confirmDelete} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white">Delete</button>
             </div>
           </div>
         </div>
@@ -615,8 +535,8 @@ export default function Home() {
             <p className="mb-3 text-xs text-[var(--color-muted)]">Shown once. Turn this off in Settings → Features.</p>
             <ul className="mb-4 space-y-1 text-sm text-[var(--color-ink-soft)]">
               <li>• Command palette (Ctrl+K) and natural-language capture</li>
-              <li>• Priority levels and smart lists</li>
-              <li>• Daily notes, version history and markdown-lite</li>
+              <li>• Quick filters and natural-language capture</li>
+              <li>• Daily notes and markdown-lite</li>
               <li>• Contexts (@) and spaces (+)</li>
             </ul>
             <button onClick={() => setWhatsNew(false)} className="w-full rounded-lg bg-[var(--color-ink)] px-3 py-2 text-sm font-medium text-[var(--color-paper)]">Got it</button>

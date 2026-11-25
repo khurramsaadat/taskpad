@@ -26,6 +26,13 @@ function dateOffset(days: number): string {
 }
 const now = () => Date.now();
 
+// Thumbnails are stored as raw base64 in both the browser store and the desktop
+// DB; old browser saves may contain a full data: URL, so strip it on load.
+function normalizeThumb(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  return value.startsWith("data:") ? (value.split(",")[1] || null) : value;
+}
+
 function makeItem(p: Partial<Item> & { title: string }): Item {
   return {
     id: 0, kind: p.kind ?? "note", title: p.title, body: p.body ?? "",
@@ -33,7 +40,7 @@ function makeItem(p: Partial<Item> & { title: string }): Item {
     stage: p.stage ?? null, waitingOn: p.waitingOn ?? null, location: p.location ?? null,
     priority: p.priority ?? 1, dueOn: p.dueOn ?? null, followUpOn: p.followUpOn ?? null,
     followUpNote: p.followUpNote ?? null, notifiedOn: p.notifiedOn ?? null,
-    pinned: p.pinned ?? false, drawing: p.drawing ?? null, drawingThumb: p.drawingThumb ?? null,
+    pinned: p.pinned ?? false, drawing: p.drawing ?? null, drawingThumb: normalizeThumb(p.drawingThumb),
     checklistCount: p.checklistCount ?? 0, completedAt: p.completedAt ?? null,
     archivedAt: p.archivedAt ?? null, templateId: p.templateId ?? null,
     occurrenceOn: p.occurrenceOn ?? null, sortOrder: p.sortOrder ?? 0,
@@ -101,7 +108,9 @@ function load(): State {
       // Older saved states may predate some collections — fill in defaults so
       // saves and history never crash on an undefined array.
       return {
-        items: Array.isArray(parsed.items) ? parsed.items : [],
+        items: Array.isArray(parsed.items)
+          ? parsed.items.map((it) => ({ ...it, drawingThumb: normalizeThumb(it.drawingThumb) }))
+          : [],
         checklists: Array.isArray(parsed.checklists) ? parsed.checklists : [],
         tags: Array.isArray(parsed.tags) ? parsed.tags : [],
         itemTags: Array.isArray(parsed.itemTags) ? parsed.itemTags : [],
@@ -290,7 +299,7 @@ export const browser = {
     save(id: number, drawingJson: string, thumbBase64: string): void {
       const s = load(); const it = s.items.find((i) => i.id === id)!;
       it.drawing = drawingJson;
-      it.drawingThumb = thumbBase64 ? `data:image/webp;base64,${thumbBase64}` : null;
+      it.drawingThumb = thumbBase64 || null;
       touch(it); save(s);
     },
     clear(id: number): void {
@@ -423,7 +432,7 @@ export const browser = {
           notifiedOn: (g("notified_on", "notifiedOn") as string) ?? null,
           pinned: Boolean(g("pinned", "pinned")),
           drawing: (g("drawing", "drawing") as string) ?? null,
-          drawingThumb: (g("drawing_thumb", "drawingThumb") as string) ?? null,
+          drawingThumb: normalizeThumb(g("drawing_thumb", "drawingThumb")),
           completedAt: (g("completed_at", "completedAt") as number) ?? null,
           archivedAt: (g("archived_at", "archivedAt") as number) ?? null,
           templateId: (g("template_id", "templateId") as number) ?? null,

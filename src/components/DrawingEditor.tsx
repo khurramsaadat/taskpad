@@ -50,7 +50,10 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, em
   const scale = () => {
     const c = containerRef.current;
     if (!c) return 1;
-    return Math.min(c.clientWidth / W, c.clientHeight / H);
+    const cs = getComputedStyle(c);
+    const px = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const py = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    return Math.min((c.clientWidth - px) / W, (c.clientHeight - py) / H);
   };
 
   const toLogical = (e: React.PointerEvent) => {
@@ -298,6 +301,7 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, em
     // thumbnail
     const canvas = canvasRef.current!;
     const thumb = canvas.toDataURL("image/webp", 0.82);
+    document.title = "Taskpad";
     const base64 = thumb.split(",")[1];
     onSaved(json, base64);
   }
@@ -345,7 +349,7 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, em
           <button key={s} onClick={() => setSize(i)} className={`${pill} ${size === i ? pillOn : pillOff}`}>{s}px</button>
         ))}
       </div>
-      <div className={embedded ? "ml-auto flex gap-1.5" : "ml-auto flex gap-2"}>
+      <div className={embedded ? "ml-auto flex items-center gap-1.5" : "ml-auto flex gap-2"}>
         <button onClick={undo} className={quiet}>Undo</button>
         <button onClick={redo} className={quiet}>Redo</button>
         <button onClick={clearAll} className={quiet}>Clear</button>

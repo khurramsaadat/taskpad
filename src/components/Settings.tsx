@@ -37,17 +37,15 @@ const TOGGLES: ToggleDef[] = [
 ];
 
 const FEATURES: Array<[string, string]> = [
-  ["Natural-language capture", "Type 'laundry Friday !high @home' — parses date, priority, tags and waiting-on."],
+  ["Natural-language capture", "Type 'laundry Friday @home' — parses date, tags and waiting-on."],
   ["Command palette", "Ctrl+K or / — search commands and every card, fully keyboard-driven."],
-  ["Priority levels", "Low / Normal / High / Urgent with colored dots and a priority filter."],
   ["Task stages", "Not started → In progress → Waiting → Done, with drag-and-drop on the Board."],
   ["Waiting-on & follow-up", "Track who or what you're waiting for, and a date to check back."],
   ["Recurring tasks", "Daily, weekdays, weekly or every N days; missed instances roll into today."],
   ["Checklists & tags", "Steps with progress, plus tags, contexts (@) and spaces (+)."],
   ["Drawing", "Pen, highlighter, eraser, shapes, arrows and text on an expanded canvas."],
-  ["Daily notes", "A dated note with markdown-lite formatting, linked tasks and version history."],
+  ["Daily notes", "A dated note with markdown-lite formatting and linked tasks."],
   ["Note templates", "Meeting, 1:1, Weekly review, Daily standup, Blank — or make your own."],
-  ["Smart lists", "Overdue & high, Waiting on someone, No due date, Due this week, Urgent."],
   ["Views", "Wall (masonry), Board (Kanban), Today, Templates, Archive."],
   ["Tray & hotkey", "System-tray counts and Ctrl+Alt+N quick capture from any app."],
   ["Export / import", "JSON round-trips between the desktop app and the browser app; local backups."],
