@@ -26,20 +26,37 @@
   color-scheme: light dark;
 }
 
+/* System dark mode: UI goes dark, cards keep their bright pastel colours. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-paper: #1c1a17;
-    --color-card: #26231f;
-    --color-ink: #ece6da;
-    --color-ink-soft: #b3aa9a;
-    --color-line: #3a352d;
-    --color-muted: #8a8274;
-    --sticky-yellow: #6b6330;
-    --sticky-orange: #6d5a1f;
-    --sticky-pink: #6b3c66;
-    --sticky-blue: #2c4a63;
-    --sticky-green: #2c5136;
+    --color-paper: #000000;
+    --color-card: #0a0d0d;
+    --color-ink: #eaf5f5;
+    --color-ink-soft: #b3caca;
+    --color-line: #25302f;
+    --color-muted: #8aa3a3;
   }
+}
+
+/* Explicit choices override the OS setting; these come after the media query. */
+[data-theme="day"] {
+  color-scheme: light;
+  --color-paper: #f0f8f8;
+  --color-card: #ffffff;
+  --color-ink: #1b2b2b;
+  --color-ink-soft: #5b7474;
+  --color-line: #c9dedf;
+  --color-muted: #6d8585;
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+  --color-paper: #000000;
+  --color-card: #0a0d0d;
+  --color-ink: #eaf5f5;
+  --color-ink-soft: #b3caca;
+  --color-line: #25302f;
+  --color-muted: #8aa3a3;
 }
 
 html,
@@ -68,21 +85,6 @@ body {
     0 3px 4px rgba(0, 0, 0, 0.05),
     0 8px 12px rgba(0, 0, 0, 0.06);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.sticky::after {
-  content: "";
-  position: absolute;
-  left: 6%;
-  right: 6%;
-  bottom: -3px;
-  height: 8px;
-  background: inherit;
-  filter: blur(1px);
-  box-shadow: 0 1px 10px rgba(0, 0, 0, 0.10);
-  z-index: -1;
-  transform: perspective(200px) rotateX(12deg);
-  transform-origin: top center;
-  pointer-events: none;
 }
 .sticky:hover {
   box-shadow:

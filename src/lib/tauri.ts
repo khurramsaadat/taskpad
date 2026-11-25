@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { browser } from "./browser-store";
+import { CURATED_FONTS } from "./fonts";
 import type {
   Item, ItemFilter, NewItem, ItemPatch, ChecklistItem, Tag, Template, NewTemplate, ItemEvent,
 } from "./types";
@@ -16,6 +17,9 @@ function call<T>(name: string, args: Record<string, unknown>, fallback: () => T)
 export { isTauri };
 
 export const api = {
+  fonts: {
+    list: () => call<string[]>("list_system_fonts", {}, () => CURATED_FONTS),
+  },
   drawings: {
     save: (id: number, drawingJson: string, thumbBase64: string) =>
       call<void>("save_drawing", { id, drawingJson, thumbBase64 }, () => browser.drawings.save(id, drawingJson, thumbBase64)),

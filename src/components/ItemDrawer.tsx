@@ -5,6 +5,8 @@ import { api } from "@/lib/tauri";
 import type { Item, ItemPatch } from "@/lib/types";
 import DrawingEditor from "@/components/DrawingEditor";
 import { cardColor, CARD_PALETTE } from "@/lib/card-colors";
+import { getSetting, setSetting } from "@/lib/settings";
+import { CURATED_FONTS, DEFAULT_FONT, applyHandFont, cleanFontName } from "@/lib/fonts";
 import { undoStore, recordEdit, recordDelete, recordArchive } from "@/lib/undo";
 
 interface Props {
@@ -98,6 +100,9 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
   const [drawing, setDrawing] = useState<string | null>(item.drawing);
   const [drawingDirty, setDrawingDirty] = useState(false);
   const [color, setColor] = useState<string | null>(item.color ?? null);
+  const [fontName, setFontName] = useState(() => getSetting("handFont", DEFAULT_FONT));
+  const [fontOptions, setFontOptions] = useState<string[]>(CURATED_FONTS);
+  const [customFont, setCustomFont] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [rect, setRect] = useState<Rect>(loadRect);
   const [dragging, setDragging] = useState(false);
@@ -114,6 +119,18 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
   const getDrawing = useRef<() => { json: string; thumb: string } | null>(null);
   const registerFlush = useCallback((fn: () => void) => { flushDrawing.current = fn; }, []);
   const registerGet = useCallback((fn: () => { json: string; thumb: string }) => { getDrawing.current = fn; }, []);
+
+  useEffect(() => {
+    setCustomFont(!CURATED_FONTS.includes(fontName));
+    api.fonts.list()
+      .then((list) => {
+        const all = Array.from(new Set([DEFAULT_FONT, ...list]));
+        setFontOptions(all);
+      })
+      .catch(() => { /* curated fallback is already in place */ });
+    // Font preference is global; load the list once when the editor opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     setDirty(body !== initialRef.current);
@@ -182,6 +199,15 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
       document.body.style.userSelect = "";
       try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
     }
+  }
+
+  function changeFont(value: string) {
+    const name = cleanFontName(value);
+    if (!name) return;
+    setFontName(name);
+    applyHandFont(name);
+    setSetting("handFont", name);
+    void api.settings.set("handFont", name).catch(() => {});
   }
 
   async function discard() {
@@ -338,6 +364,24 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
                       className={`h-5 w-5 rounded-full border-2 transition ${(color ?? cardColor(item)) === c ? "border-black/70" : "border-transparent"}`}
                       style={{ background: c }} />
                   ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-black/45">Font</span>
+                  <select
+                    value={customFont ? "__custom" : fontName}
+                    onChange={(e) => {
+                      if (e.target.value === "__custom") setCustomFont(true);
+                      else { setCustomFont(false); changeFont(e.target.value); }
+                    }}
+                    aria-label="Handwriting font"
+                    className="max-w-[150px] rounded-full bg-black/[0.07] px-2 py-1 text-[11px] text-black outline-none">
+                    {fontOptions.map((f) => <option key={f} value={f}>{f}</option>)}
+                    <option value="__custom">Custom…</option>
+                  </select>
+                  {customFont && (
+                    <input value={fontName} onChange={(e) => changeFont(e.target.value)} aria-label="Custom font name"
+                      className="w-28 rounded-full bg-black/[0.07] px-2 py-1 text-[11px] text-black outline-none" placeholder="Font name" />
+                  )}
                 </div>
                 <div className="ml-auto flex items-center gap-4">
                   <span className="text-[11px] text-black/45">{dirty || drawingDirty || colorDirty ? "Unsaved changes" : "Saved"}</span>

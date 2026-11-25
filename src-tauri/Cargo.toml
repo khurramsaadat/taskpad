@@ -33,3 +33,4 @@ thiserror = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 base64 = "0.22"
+winreg = "0.56"

@@ -5,3 +5,4 @@ pub mod templates;
 pub mod drawings;
 pub mod data;
 pub mod settings;
+pub mod fonts;

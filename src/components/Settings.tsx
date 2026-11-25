@@ -7,6 +7,7 @@ import { getSetting as getLocalSetting, setSetting as setLocalSetting } from "@/
 
 const DEFAULTS: Record<string, string> = {
   markdownBody: "true",
+  theme: "system",
   dailyNotes: "false",
   openDailyNote: "false",
   archiveNudge: "true",
@@ -62,6 +63,15 @@ const SHORTCUTS: Array<[string, string]> = [
   ["Win+H", "Windows voice typing (desktop)"],
 ];
 
+function applyTheme(value: string) {
+  if (typeof document === "undefined") return;
+  if (value === "day" || value === "night") {
+    document.documentElement.setAttribute("data-theme", value);
+  } else {
+    document.documentElement.removeAttribute("data-theme");
+  }
+}
+
 type UpdateStep = "idle" | "checking" | "found" | "downloading" | "ready" | "installing" | "error";
 
 export default function Settings({ onChanged }: { onChanged?: () => void }) {
@@ -82,7 +92,11 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => {
     const local = Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, getLocalSetting(k, DEFAULTS[k])]));
     setSettings((prev) => ({ ...prev, ...local }));
-    api.settings.all().then((s) => setSettings((prev) => ({ ...prev, ...s }))).catch(() => {});
+    applyTheme(local.theme ?? "system");
+    api.settings.all().then((s) => {
+      setSettings((prev) => ({ ...prev, ...s }));
+      if (s.theme) applyTheme(s.theme);
+    }).catch(() => {});
   }, []);
 
   async function toggle(key: string, value: boolean) {
@@ -92,10 +106,19 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
     window.dispatchEvent(new Event("taskpad-settings"));
   }
 
+  async function setTheme(value: string) {
+    setSettings((prev) => ({ ...prev, theme: value }));
+    setLocalSetting("theme", value);
+    applyTheme(value);
+    try { await api.settings.set("theme", value); } catch (e) { setStatus(String(e)); }
+    window.dispatchEvent(new Event("taskpad-settings"));
+  }
+
   async function reset() {
     await api.settings.reset();
     Object.entries(DEFAULTS).forEach(([k, v]) => setLocalSetting(k, v));
     setSettings(DEFAULTS);
+    applyTheme("system");
     setConfirmReset(false);
     setStatus("Settings reset to defaults.");
     window.dispatchEvent(new Event("taskpad-settings"));
@@ -334,6 +357,23 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
           )}
         </div>
         {!isTauri && <p className="mt-2 text-xs text-[var(--color-muted)]">Updates are managed by the installed Windows app.</p>}
+      </section>
+
+      <section className="rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-4">
+        <h2 className="mb-1 text-sm font-semibold">Appearance</h2>
+        <p className="mb-3 text-xs text-[var(--color-muted)]">Cards keep their bright colours in every theme.</p>
+        <div className="inline-flex gap-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] p-1" aria-label="Theme">
+          {(["day", "night", "system"] as const).map((mode) => (
+            <button key={mode} onClick={() => void setTheme(mode)}
+              className={`rounded-md px-4 py-1.5 text-xs font-medium capitalize transition ${
+                (settings.theme ?? "system") === mode
+                  ? "bg-[var(--color-ink)] text-[var(--color-paper)]"
+                  : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+              }`}>
+              {mode}
+            </button>
+          ))}
+        </div>
       </section>
 
       <section className="rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-4">

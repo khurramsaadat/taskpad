@@ -193,6 +193,7 @@ pub fn run() {
             commands::data::import_json,
             commands::data::backup_now,
             commands::data::open_data_folder,
+            commands::fonts::list_system_fonts,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

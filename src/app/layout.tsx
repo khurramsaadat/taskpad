@@ -47,6 +47,12 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={shadows.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html:
+          `try{var t=localStorage.getItem('taskpad.setting.theme')||'system';if(t==='day'||t==='night')document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme')}catch(e){}` +
+          `try{var f=localStorage.getItem('taskpad.setting.handFont');if(f){f=f.replace(/["';<>]/g,'').trim();if(f)document.documentElement.style.setProperty('--font-hand','"' + f + '", cursive')}}catch(e){}`
+        }} />
+      </head>
       <body>{children}</body>
     </html>
   );
