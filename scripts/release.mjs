@@ -27,8 +27,11 @@ if (version) {
   console.log(`Bumped version to ${version}`);
 }
 
-// build
-console.log("Building…");
+// Always rebuild the static export first — Tauri bundles ../out, so a stale
+// out/ folder silently ships an old frontend inside the installer.
+console.log("Building web assets…");
+execSync("pnpm build", { stdio: "inherit", cwd: root });
+console.log("Building desktop app…");
 execSync("pnpm tauri build", { stdio: "inherit", cwd: root });
 
 // collect artifacts
