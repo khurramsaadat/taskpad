@@ -41,6 +41,7 @@ function makeItem(p: Partial<Item> & { title: string }): Item {
     priority: p.priority ?? 1, dueOn: p.dueOn ?? null, followUpOn: p.followUpOn ?? null,
     followUpNote: p.followUpNote ?? null, notifiedOn: p.notifiedOn ?? null,
     pinned: p.pinned ?? false, drawing: p.drawing ?? null, drawingThumb: normalizeThumb(p.drawingThumb),
+    color: p.color || null,
     checklistCount: p.checklistCount ?? 0, completedAt: p.completedAt ?? null,
     archivedAt: p.archivedAt ?? null, templateId: p.templateId ?? null,
     occurrenceOn: p.occurrenceOn ?? null, sortOrder: p.sortOrder ?? 0,
@@ -109,7 +110,7 @@ function load(): State {
       // saves and history never crash on an undefined array.
       return {
         items: Array.isArray(parsed.items)
-          ? parsed.items.map((it) => ({ ...it, drawingThumb: normalizeThumb(it.drawingThumb) }))
+          ? parsed.items.map((it) => ({ ...it, drawingThumb: normalizeThumb(it.drawingThumb), color: it.color || null }))
           : [],
         checklists: Array.isArray(parsed.checklists) ? parsed.checklists : [],
         tags: Array.isArray(parsed.tags) ? parsed.tags : [],
@@ -212,6 +213,7 @@ export const browser = {
           return;
         }
         if (k === "status") it.status = v as Item["status"];
+        else if (k === "color") it.color = (v as string) || null;
         else if (k === "kind") {
           it.kind = v as Item["kind"];
           if (it.kind === "note") { it.status = null; it.completedAt = null; }
@@ -387,6 +389,7 @@ export const browser = {
         stage: i.stage, waiting_on: i.waitingOn, location: i.location, priority: i.priority,
         due_on: i.dueOn, follow_up_on: i.followUpOn, follow_up_note: i.followUpNote,
         notified_on: i.notifiedOn, pinned: i.pinned ? 1 : 0, drawing: i.drawing,
+        color: i.color,
         completed_at: i.completedAt, archived_at: i.archivedAt, template_id: i.templateId,
         occurrence_on: i.occurrenceOn, sort_order: i.sortOrder,
         created_at: i.createdAt, updated_at: i.updatedAt,
@@ -432,6 +435,7 @@ export const browser = {
           notifiedOn: (g("notified_on", "notifiedOn") as string) ?? null,
           pinned: Boolean(g("pinned", "pinned")),
           drawing: (g("drawing", "drawing") as string) ?? null,
+          color: (g("color", "color") as string) || null,
           drawingThumb: normalizeThumb(g("drawing_thumb", "drawingThumb")),
           completedAt: (g("completed_at", "completedAt") as number) ?? null,
           archivedAt: (g("archived_at", "archivedAt") as number) ?? null,

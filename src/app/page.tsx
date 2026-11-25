@@ -4,12 +4,12 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { api, isTauri } from "@/lib/tauri";
 import type { Item, ItemStatus } from "@/lib/types";
 import { parseCapture } from "@/lib/priority";
-import { STATUS_CYCLE, STATUS_LABEL } from "@/lib/labels";
+import { STATUS_LABEL } from "@/lib/labels";
 import { cardColor, cardRotation } from "@/lib/card-colors";
 import { renderMarkdown } from "@/lib/markdown";
 import { getSetting, setSetting } from "@/lib/settings";
 import {
-  undoStore, recordStatus, recordCreate, recordArchive,
+  undoStore, recordCreate, recordArchive,
 } from "@/lib/undo";
 import ItemDrawer from "@/components/ItemDrawer";
 import Board from "@/components/Board";
@@ -28,6 +28,7 @@ export default function Home() {
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Item | null>(null);
+  const [newNoteId, setNewNoteId] = useState<number | null>(null);
   const [archived, setArchived] = useState<Item[]>([]);
   const [captureKind, setCaptureKind] = useState<"note" | "task" | null>(null);
   const [captureTitle, setCaptureTitle] = useState("");
@@ -87,7 +88,7 @@ export default function Home() {
         setPaletteOpen((v) => !v);
       } else if (!typing && e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
-        openCapture("note");
+        void newNote();
       } else if (!typing && e.key === "/") {
         e.preventDefault();
         setPaletteOpen(true);
@@ -109,7 +110,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [editing, captureKind, paletteOpen]);
 
   const filtered = useMemo(() => {
     let list = items;
@@ -144,9 +145,24 @@ export default function Home() {
     });
   }
 
-  function openCapture(kind: "note" | "task") {
+  function openCapture(kind?: "note" | "task") {
+    const chosen = kind ?? (getSetting("captureDefault", "note") === "task" ? "task" : "note");
+    setSetting("captureDefault", chosen);
     setCaptureTitle("");
-    setCaptureKind(kind);
+    setCaptureKind(chosen);
+  }
+
+  async function newNote() {
+    if (editing || captureKind || paletteOpen) return;
+    try {
+      const created = await api.items.create({ kind: "note", title: "", body: "" });
+      recordCreate(created);
+      setNewNoteId(created.id);
+      await refresh();
+      setEditing(created);
+    } catch (e) {
+      setToast(String(e));
+    }
   }
 
   const parsedCapture = useMemo(() => parseCapture(captureTitle), [captureTitle]);
@@ -257,16 +273,6 @@ export default function Home() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  async function cycleStatus(item: Item) {
-    if (item.kind !== "task" || !item.status) return;
-    const idx = STATUS_CYCLE.indexOf(item.status);
-    const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
-    const after = await api.items.setStatus(item.id, next);
-    recordStatus(item, after);
-    setToast(`Moved to ${next} · Undo`);
-    await refresh();
-  }
-
   async function createDailyNote() {
     const d = new Date();
     d.setDate(d.getDate() + 1);
@@ -314,11 +320,8 @@ export default function Home() {
           className="ml-2 w-48 rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-status-progress)]"
         />
         <div className="ml-auto flex gap-2">
-          <button onClick={() => openCapture("note")} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)]">
-            + Note
-          </button>
-          <button onClick={() => openCapture("task")} className="rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-1.5 text-sm font-medium">
-            + Task
+          <button onClick={() => void newNote()} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)]">
+            + Add
           </button>
         </div>
       </header>
@@ -432,13 +435,6 @@ export default function Home() {
                       {item.followUpOn && <span className="bg-black/10 px-1.5 py-0.5 text-[10px] text-black">follow up {item.followUpOn}</span>}
                     </div>
                   )}
-                  <div className="mt-3 flex items-center gap-2 text-xs text-black">
-                    {item.kind === "task" && (
-                      <button onClick={() => cycleStatus(item)} className="border border-black/30 px-2 py-1 text-black hover:bg-black/10">
-                        Advance →
-                      </button>
-                    )}
-                  </div>
                 </article>
               ))}
             </div>
@@ -477,7 +473,8 @@ export default function Home() {
       {editing && (
         <ItemDrawer
           item={editing}
-          onClose={() => setEditing(null)}
+          isNew={newNoteId === editing.id}
+          onClose={() => { setEditing(null); setNewNoteId(null); }}
           onSaved={() => { refresh(); }}
           scale={uiScale}
         />
@@ -487,6 +484,19 @@ export default function Home() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-[var(--color-card)] p-5 shadow-2xl">
             <h2 className="mb-3 font-semibold">New {captureKind}</h2>
+            <div className="mb-3 flex gap-2" aria-label="Card type">
+              {(["note", "task"] as const).map((k) => (
+                <button key={k}
+                  onClick={() => { setCaptureKind(k); setSetting("captureDefault", k); }}
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    captureKind === k
+                      ? "bg-[var(--color-ink)] text-[var(--color-paper)]"
+                      : "bg-[var(--color-card)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                  }`}>
+                  {k === "note" ? "Note" : "Task"}
+                </button>
+              ))}
+            </div>
             <input
               autoFocus
               value={captureTitle}

@@ -33,6 +33,13 @@ export const undoStore = {
   canUndo: () => stack.length > 0,
   canRedo: () => redoStack.length > 0,
   lastLabel: () => stack[stack.length - 1]?.label ?? null,
+  dropLast(kind?: string) {
+    const last = stack[stack.length - 1];
+    if (last && (!kind || last.kind === kind)) {
+      stack.pop();
+      emit();
+    }
+  },
   redoLabel: () => redoStack[redoStack.length - 1]?.label ?? null,
   async undo() {
     const a = stack.pop();
@@ -75,14 +82,14 @@ export async function applyItemState(s: Item) {
       kind: "note", archived,
       title: s.title, body: s.body, stage: s.stage, waitingOn: s.waitingOn,
       location: s.location, priority: s.priority, dueOn: s.dueOn,
-      followUpOn: s.followUpOn, pinned: s.pinned,
+      followUpOn: s.followUpOn, pinned: s.pinned, color: s.color || "",
     });
   } else {
     await api.items.update(s.id, {
       kind: "task", archived,
       title: s.title, body: s.body, stage: s.stage, waitingOn: s.waitingOn,
       location: s.location, priority: s.priority, dueOn: s.dueOn,
-      followUpOn: s.followUpOn, pinned: s.pinned,
+      followUpOn: s.followUpOn, pinned: s.pinned, color: s.color || "",
     });
     if (s.status) await api.items.setStatus(s.id, s.status);
   }
@@ -119,6 +126,7 @@ export function recordCreate(item: Item) {
         location: item.location ?? undefined, priority: item.priority,
         dueOn: item.dueOn ?? undefined, followUpOn: item.followUpOn ?? undefined,
         pinned: item.pinned,
+        color: item.color ?? undefined,
       });
       currentId = created.id;
     },
@@ -141,6 +149,7 @@ export function recordDelete(
         location: item.location ?? undefined, priority: item.priority,
         dueOn: item.dueOn ?? undefined, followUpOn: item.followUpOn ?? undefined,
         pinned: item.pinned,
+        color: item.color ?? undefined,
       });
       currentId = created.id;
       for (const c of checklists) {

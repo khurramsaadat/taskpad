@@ -19,6 +19,7 @@ export interface Item {
   pinned: boolean;
   drawing: string | null;
   drawingThumb: string | null;
+  color: string | null;
   checklistCount: number;
   completedAt: number | null;
   archivedAt: number | null;
@@ -42,6 +43,7 @@ export interface NewItem {
   followUpOn?: string;
   followUpNote?: string;
   pinned?: boolean;
+  color?: string | null;
 }
 
 export interface ItemPatch {
@@ -58,6 +60,7 @@ export interface ItemPatch {
   followUpNote?: string | null;
   pinned?: boolean;
   archived?: boolean;
+  color?: string | null;
 }
 
 export interface ItemFilter {

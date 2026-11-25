@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { api } from "@/lib/tauri";
-import type { Item } from "@/lib/types";
+import type { Item, ItemPatch } from "@/lib/types";
 import DrawingEditor from "@/components/DrawingEditor";
-import { cardColor } from "@/lib/card-colors";
-import { recordEdit, recordDelete, recordArchive } from "@/lib/undo";
+import { cardColor, CARD_PALETTE } from "@/lib/card-colors";
+import { undoStore, recordEdit, recordDelete, recordArchive } from "@/lib/undo";
 
 interface Props {
   item: Item;
   onClose: () => void;
   onSaved: () => void;
   scale?: number;
+  isNew?: boolean;
 }
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -89,12 +90,14 @@ function RestoreIcon() {
 
 // A lifted sticky note you can move and resize. Esc / outside click discard;
 // only Save writes. Position and size are remembered between sessions.
-export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props) {
+export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = false }: Props) {
   const [body, setBody] = useState(item.body);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [tab, setTab] = useState<"edit" | "draw">("edit");
   const [drawing, setDrawing] = useState<string | null>(item.drawing);
+  const [drawingDirty, setDrawingDirty] = useState(false);
+  const [color, setColor] = useState<string | null>(item.color ?? null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [rect, setRect] = useState<Rect>(loadRect);
   const [dragging, setDragging] = useState(false);
@@ -104,6 +107,13 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
   const dragRef = useRef<{ sx: number; sy: number; x: number; y: number } | null>(null);
   const resizeRef = useRef<{ sx: number; sy: number; w: number; h: number } | null>(null);
   const initialRef = useRef(item.body);
+  const initialColorRef = useRef(item.color ?? null);
+  const colorDirty = color !== initialColorRef.current;
+  const pendingDrawing = useRef<{ json: string; thumb: string } | null>(null);
+  const flushDrawing = useRef<() => void>(() => {});
+  const getDrawing = useRef<() => { json: string; thumb: string } | null>(null);
+  const registerFlush = useCallback((fn: () => void) => { flushDrawing.current = fn; }, []);
+  const registerGet = useCallback((fn: () => { json: string; thumb: string }) => { getDrawing.current = fn; }, []);
 
   useEffect(() => {
     setDirty(body !== initialRef.current);
@@ -115,7 +125,7 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
         e.preventDefault();
         e.stopPropagation();
         if (drawMaximized) setDrawMaximized(false);
-        else onClose();
+        else void discard();
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -174,14 +184,39 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
     }
   }
 
+  async function discard() {
+    // A new note exists in the DB the moment it is opened; discarding always
+    // abandons it, whatever the user typed in the editor.
+    if (isNew) {
+      try {
+        await api.items.delete(item.id);
+        undoStore.dropLast("create");
+        onSaved();
+      } catch { /* already deleted */ }
+    }
+    onClose();
+  }
+
   async function save() {
     setSaving(true);
     try {
-      await api.items.update(item.id, { body });
+      const patch: ItemPatch = { body };
+      if (!item.title.trim()) {
+        patch.title = body.trim().split("\n")[0].trim().slice(0, 60) || "Untitled note";
+      }
+      if (colorDirty) patch.color = color || "";
+      flushDrawing.current();
+      const current = getDrawing.current?.();
+      if (current) pendingDrawing.current = current;
+      await api.items.update(item.id, patch);
+      const pending = pendingDrawing.current;
+      if (pending) await api.drawings.save(item.id, pending.json, pending.thumb);
       const fresh = await api.items.get(item.id);
       recordEdit(item, fresh);
       initialRef.current = body;
       setDirty(false);
+      setDrawingDirty(false);
+      pendingDrawing.current = null;
       onSaved();
       onClose();
     } finally {
@@ -211,13 +246,13 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
     <>
       <div
         className="note-veil fixed inset-0 z-50 bg-[rgba(26,22,16,0.55)] backdrop-blur-[3px]"
-        onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+        onMouseDown={(e) => { if (e.target === e.currentTarget) void discard(); }}
       >
         <div
           ref={panelRef}
           className={`note-panel absolute ${dragging ? "cursor-grabbing" : ""}`}
           style={{
-            background: cardColor(item),
+            background: color ?? cardColor(item),
             zoom: drawMaximized ? 1 : scale,
             ...(drawMaximized
               ? { position: "fixed" as const, left: 0, top: 0, width: "100vw", height: "100vh" }
@@ -245,6 +280,13 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
                   </nav>
                 </>
               )}
+              {tab === "draw" && drawMaximized && (
+                <button onClick={() => { setDrawMaximized(false); setTab("edit"); }}
+                  title="Back to card" aria-label="Back to card"
+                  className="rounded-full px-3 py-1.5 text-[11px] text-black/60 transition hover:bg-black/[0.07] hover:text-black">
+                  ← Edit
+                </button>
+              )}
               {tab === "draw" && (
                 <button onClick={() => setDrawMaximized((v) => !v)}
                   title={drawMaximized ? "Restore note size" : "Maximize drawing"}
@@ -253,7 +295,7 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
                   {drawMaximized ? <RestoreIcon /> : <MaximizeIcon />}
                 </button>
               )}
-              <button onClick={onClose} title="Close without saving" aria-label="Close without saving"
+              <button onClick={() => void discard()} title="Close without saving" aria-label="Close without saving"
                 className={`flex h-8 w-8 items-center justify-center rounded-full text-black/45 transition hover:bg-black/[0.07] hover:text-black ${tab === "draw" ? "" : "ml-auto"}`}>
                 <CloseIcon />
               </button>
@@ -272,10 +314,11 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
             {tab === "draw" && (
               <div className="flex min-h-0 flex-1 flex-col px-10 pb-7">
                 <DrawingEditor embedded itemTitle={item.title} initial={drawing}
-                  onClose={() => { setDrawMaximized(false); setTab("edit"); }}
-                  onSaved={(json, thumb) => {
+                  registerFlush={registerFlush} registerGet={registerGet}
+                  onDrawingChange={(json, thumb) => {
+                    pendingDrawing.current = { json, thumb };
                     setDrawing(json);
-                    api.drawings.save(item.id, json, thumb).then(() => onSaved()).catch(() => {});
+                    setDrawingDirty(true);
                   }} />
               </div>
             )}
@@ -288,9 +331,17 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1 }: Props)
                     <TrashIcon /><span className="pointer-events-none max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-[60px] group-hover:opacity-100">Delete</span>
                   </button>
                 </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-black/45">Colour</span>
+                  {CARD_PALETTE.map((c) => (
+                    <button key={c} onClick={() => setColor(c)} title="Set card colour" aria-label={`Set card colour ${c}`}
+                      className={`h-5 w-5 rounded-full border-2 transition ${(color ?? cardColor(item)) === c ? "border-black/70" : "border-transparent"}`}
+                      style={{ background: c }} />
+                  ))}
+                </div>
                 <div className="ml-auto flex items-center gap-4">
-                  <span className="text-[11px] text-black/45">{dirty ? "Unsaved changes" : "Saved"}</span>
-                  <button onClick={onClose} className="rounded-full px-3 py-2 text-[12px] text-black/60 transition hover:bg-black/[0.06] hover:text-black">Discard</button>
+                  <span className="text-[11px] text-black/45">{dirty || drawingDirty || colorDirty ? "Unsaved changes" : "Saved"}</span>
+                  <button onClick={() => void discard()} className="rounded-full px-3 py-2 text-[12px] text-black/60 transition hover:bg-black/[0.06] hover:text-black">Discard</button>
                   <button onClick={save} disabled={saving}
                     className="rounded-full bg-[var(--color-ink)] px-6 py-2 text-[12px] font-medium text-[var(--color-paper)] shadow-[0_2px_6px_rgba(0,0,0,0.18)] transition hover:brightness-110 disabled:opacity-50">
                     {saving ? "Saving…" : "Save"}

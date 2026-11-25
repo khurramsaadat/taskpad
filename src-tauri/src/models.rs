@@ -19,6 +19,7 @@ pub struct Item {
     pub pinned: bool,
     pub drawing: Option<String>,
     pub drawing_thumb: Option<String>, // base64 webp, populated on demand
+    pub color: Option<String>,
     pub checklist_count: i64,
     pub completed_at: Option<i64>,
     pub archived_at: Option<i64>,
@@ -44,6 +45,7 @@ pub struct NewItem {
     pub follow_up_on: Option<String>,
     pub follow_up_note: Option<String>,
     pub pinned: Option<bool>,
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -62,6 +64,7 @@ pub struct ItemPatch {
     pub follow_up_note: Option<Option<String>>,
     pub pinned: Option<bool>,
     pub archived: Option<bool>,
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]

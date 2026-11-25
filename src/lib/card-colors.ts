@@ -10,7 +10,10 @@ const STICKY = [
   "var(--sticky-green)",
 ];
 
+export const CARD_PALETTE = STICKY;
+
 export function cardColor(item: Item): string {
+  if (item.color) return item.color;
   const n = Math.abs(item.id) % STICKY.length;
   return STICKY[n];
 }

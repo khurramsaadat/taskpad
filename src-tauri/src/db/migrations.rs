@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 "#;
 
+const V2: &str = r#"
+ALTER TABLE items ADD COLUMN color TEXT;
+"#;
+
 pub fn run(conn: &Connection) -> rusqlite::Result<()> {
     let current: i64 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
@@ -92,6 +96,10 @@ pub fn run(conn: &Connection) -> rusqlite::Result<()> {
         conn.execute_batch(V1)?;
         conn.pragma_update(None, "user_version", 1)?;
         seed(conn)?;
+    }
+    if current < 2 {
+        conn.execute_batch(V2)?;
+        conn.pragma_update(None, "user_version", 2)?;
     }
     Ok(())
 }

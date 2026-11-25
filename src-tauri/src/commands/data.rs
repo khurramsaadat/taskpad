@@ -61,6 +61,7 @@ fn export_bundle(conn: &rusqlite::Connection) -> Result<ExportBundle, AppError> 
     let item_cols = [
         "id", "kind", "title", "body", "status", "stage", "waiting_on", "location", "priority",
         "due_on", "follow_up_on", "follow_up_note", "notified_on", "pinned", "drawing",
+        "color",
         "completed_at", "archived_at", "template_id", "occurrence_on", "sort_order", "created_at",
         "updated_at",
     ];
@@ -179,6 +180,7 @@ pub fn import_json(db: State<'_, Db>, path: String, mode: String) -> Result<usiz
     let item_cols = [
         "id", "kind", "title", "body", "status", "stage", "waiting_on", "location", "priority",
         "due_on", "follow_up_on", "follow_up_note", "notified_on", "pinned", "drawing",
+        "color",
         "completed_at", "archived_at", "template_id", "occurrence_on", "sort_order", "created_at",
         "updated_at",
     ];

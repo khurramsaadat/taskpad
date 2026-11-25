@@ -35,6 +35,7 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
         created_at: row.get(21)?,
         updated_at: row.get(22)?,
         checklist_count: row.get(23)?,
+        color: row.get(24)?,
     })
 }
 
@@ -42,7 +43,7 @@ const SELECT_COLS: &str =
     "id, kind, title, body, status, stage, waiting_on, location, priority, due_on, \
      follow_up_on, follow_up_note, notified_on, pinned, drawing, drawing_thumb, completed_at, archived_at, \
      template_id, occurrence_on, sort_order, created_at, updated_at, \
-     (SELECT COUNT(*) FROM checklist_items WHERE item_id = items.id) AS checklist_count";
+     (SELECT COUNT(*) FROM checklist_items WHERE item_id = items.id) AS checklist_count, color";
 
 #[tauri::command]
 pub fn list_items(db: State<'_, Db>, filter: Option<ItemFilter>) -> Result<Vec<Item>, AppError> {
@@ -169,8 +170,8 @@ pub fn create_item(db: State<'_, Db>, input: NewItem) -> Result<Item, AppError> 
     let now = now_ms();
     conn.execute(
         "INSERT INTO items (kind, title, body, status, stage, waiting_on, location, priority, \
-         due_on, follow_up_on, follow_up_note, pinned, sort_order, created_at, updated_at) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,0,?13,?13)",
+         due_on, follow_up_on, follow_up_note, pinned, sort_order, created_at, updated_at, color) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,0,?13,?13,?14)",
         params![
             kind,
             input.title,
@@ -184,7 +185,8 @@ pub fn create_item(db: State<'_, Db>, input: NewItem) -> Result<Item, AppError> 
             input.follow_up_on,
             input.follow_up_note,
             if input.pinned.unwrap_or(false) { 1 } else { 0 },
-            now
+            now,
+            input.color.filter(|c| !c.is_empty()),
         ],
     )?;
     let id = conn.last_insert_rowid();
@@ -272,6 +274,14 @@ pub fn update_item(db: State<'_, Db>, id: i64, patch: ItemPatch) -> Result<Item,
             values.push(Box::new(now_ms()));
         } else {
             sets.push("archived_at = NULL");
+        }
+    }
+    if let Some(v) = patch.color {
+        if v.is_empty() {
+            sets.push("color = NULL");
+        } else {
+            sets.push("color = ?");
+            values.push(Box::new(v));
         }
     }
 

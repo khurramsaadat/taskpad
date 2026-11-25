@@ -20,13 +20,15 @@ type Tool = "pen" | "highlighter" | "eraser" | "rect" | "ellipse" | "line" | "ar
 interface Props {
   itemTitle: string;
   initial: string | null;
-  onClose: () => void;
-  onSaved: (drawingJson: string, thumb: string) => void;
+  onDrawingChange?: (json: string, thumb: string) => void;
+  registerFlush?: (fn: () => void) => void;
+  registerGet?: (fn: () => { json: string; thumb: string }) => void;
   embedded?: boolean;
 }
 
-export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, embedded = false }: Props) {
+export default function DrawingEditor({ itemTitle, initial, onDrawingChange, registerFlush, registerGet, embedded = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const textRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState(COLORS[0]);
@@ -46,6 +48,15 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, em
   const currentRef = useRef<Obj | null>(null);
   const [textInput, setTextInput] = useState<{ x: number; y: number } | null>(null);
   const [textValue, setTextValue] = useState("");
+
+  // Keep a synchronous copy so Save can read the very latest strokes/text
+  // even when React hasn't flushed a state update yet.
+  const objectsRef = useRef(objects);
+  objectsRef.current = objects;
+  const flushRef = useRef<() => void>(() => {});
+  const getRef = useRef<() => { json: string; thumb: string }>(() => ({ json: "", thumb: "" }));
+
+  useEffect(() => { if (textInput) textRef.current?.focus(); }, [textInput]);
 
   const scale = () => {
     const c = containerRef.current;
@@ -127,7 +138,7 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, em
         }
       } else if (o.type === "text") {
         ctx.fillStyle = o.color;
-        ctx.font = `${o.size * 6 + 12}px var(--font-sans, system-ui)`;
+        ctx.font = `${o.size * 6 + 12}px Inter, "Segoe UI", system-ui, sans-serif`;
         ctx.fillText(o.text, o.x, o.y);
       }
     }
@@ -188,6 +199,22 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, em
     canvas.style.height = `${H * s}px`;
     render();
   }, [render, containerTick]);
+
+  // Report committed drawing changes to the parent so its single Save button
+  // can persist the sketch together with the card body.
+  const changeRef = useRef(onDrawingChange);
+  changeRef.current = onDrawingChange;
+  const signatureRef = useRef(JSON.stringify(objects));
+  useEffect(() => {
+    const json = JSON.stringify({ v: 1, w: W, h: H, objects });
+    const current = JSON.stringify(objects);
+    if (current === signatureRef.current) return;
+    signatureRef.current = current;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const thumb = canvas.toDataURL("image/webp", 0.82).split(",")[1] || "";
+    changeRef.current?.(json, thumb);
+  }, [objects]);
 
   function pushUndo() {
     setUndoStack((u) => [...u.slice(-49), objects]);
@@ -286,25 +313,28 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, em
 
   function commitText() {
     if (textInput && textValue.trim()) {
-      setObjects((prev) => [
-        ...prev,
-        { id: crypto.randomUUID(), type: "text", x: textInput.x, y: textInput.y, text: textValue.trim(), color, size: SIZES[size] },
-      ]);
+      const next = [
+        ...objectsRef.current,
+        { id: crypto.randomUUID(), type: "text" as const, x: textInput.x, y: textInput.y, text: textValue.trim(), color, size: SIZES[size] },
+      ];
+      objectsRef.current = next;
+      setObjects(next);
       pushUndo();
     }
     setTextInput(null);
     setTextValue("");
   }
 
-  async function save() {
-    const json = JSON.stringify({ v: 1, w: W, h: H, objects });
-    // thumbnail
-    const canvas = canvasRef.current!;
-    const thumb = canvas.toDataURL("image/webp", 0.82);
-    document.title = "Taskpad";
-    const base64 = thumb.split(",")[1];
-    onSaved(json, base64);
-  }
+  flushRef.current = () => { if (textInput) commitText(); };
+  getRef.current = () => {
+    const canvas = canvasRef.current;
+    const thumb = canvas ? canvas.toDataURL("image/webp", 0.82).split(",")[1] || "" : "";
+    return { json: JSON.stringify({ v: 1, w: W, h: H, objects: objectsRef.current }), thumb };
+  };
+  useEffect(() => {
+    registerFlush?.(() => flushRef.current());
+    registerGet?.(() => getRef.current());
+  }, [registerFlush, registerGet]);
 
   const pill = embedded
     ? "rounded-full px-2.5 py-1 text-[11px] transition"
@@ -353,10 +383,6 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, em
         <button onClick={undo} className={quiet}>Undo</button>
         <button onClick={redo} className={quiet}>Redo</button>
         <button onClick={clearAll} className={quiet}>Clear</button>
-        <button onClick={onClose} className={quiet}>Cancel</button>
-        <button onClick={save} className={embedded
-          ? "rounded-full bg-[var(--color-ink)] px-5 py-1.5 text-[11px] font-medium text-[var(--color-paper)]"
-          : "rounded-md bg-[var(--color-ink)] px-3 py-1 text-xs font-medium text-[var(--color-paper)]"}>Save</button>
       </div>
     </header>
   );
@@ -377,6 +403,7 @@ export default function DrawingEditor({ itemTitle, initial, onClose, onSaved, em
         />
         {textInput && (
           <input
+            ref={textRef}
             autoFocus
             value={textValue}
             onChange={(e) => setTextValue(e.target.value)}

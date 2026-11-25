@@ -11,11 +11,11 @@
   --color-status-progress: #3b73c9;
   --color-status-waiting: #c58a20;
   --color-status-done: #3f8f5f;
-  --sticky-yellow: #fdf5a3;
-  --sticky-orange: #fbd767;
-  --sticky-pink: #ffbdf2;
-  --sticky-blue: #80caff;
-  --sticky-green: #85e0a3;
+  --sticky-yellow: #fff07a;
+  --sticky-orange: #ffd54a;
+  --sticky-pink: #ffb0f1;
+  --sticky-blue: #7ed4ff;
+  --sticky-green: #69e891;
   --radius-card: 0px;
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
   --font-hand: var(--font-hand-local), "Shadows Into Light Two", cursive;
@@ -78,7 +78,7 @@ body {
   height: 8px;
   background: inherit;
   filter: blur(1px);
-  box-shadow: 0 6px 8px rgba(0, 0, 0, 0.10);
+  box-shadow: 0 1px 10px rgba(0, 0, 0, 0.10);
   z-index: -1;
   transform: perspective(200px) rotateX(12deg);
   transform-origin: top center;
