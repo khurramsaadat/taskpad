@@ -3,6 +3,9 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
+// Windows needs shell:true for the pnpm shim; silence the related DEP0190 notice.
+process.noDeprecation = true;
+
 const version = process.argv[2];
 if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
   console.error("Usage: node scripts/sign-release.mjs <version>  (e.g. 0.9.7)");
