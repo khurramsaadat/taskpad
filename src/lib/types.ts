@@ -7,6 +7,7 @@ export interface Item {
   kind: ItemKind;
   title: string;
   body: string;
+  bodyHtml: string | null;
   status: ItemStatus | null;
   stage: string | null;
   waitingOn: string | null;
@@ -34,6 +35,7 @@ export interface NewItem {
   kind?: ItemKind;
   title: string;
   body?: string;
+  bodyHtml?: string | null;
   status?: ItemStatus;
   stage?: string;
   waitingOn?: string;
@@ -49,6 +51,7 @@ export interface NewItem {
 export interface ItemPatch {
   title?: string;
   body?: string;
+  bodyHtml?: string | null;
   kind?: "task" | "note";
   status?: ItemStatus;
   stage?: string | null;

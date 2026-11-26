@@ -4,10 +4,9 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { api } from "@/lib/tauri";
 import type { Item, ItemPatch } from "@/lib/types";
 import DrawingEditor from "@/components/DrawingEditor";
+import RichEditor from "@/components/RichEditor";
 import { cardColor, CARD_PALETTE } from "@/lib/card-colors";
-import { getSetting, setSetting } from "@/lib/settings";
-import { CURATED_FONTS, DEFAULT_FONT, applyHandFont, cleanFontName } from "@/lib/fonts";
-import { undoStore, recordEdit, recordDelete, recordArchive } from "@/lib/undo";
+import { undoStore, recordEdit, recordDelete } from "@/lib/undo";
 
 interface Props {
   item: Item;
@@ -19,17 +18,26 @@ interface Props {
 
 type Rect = { x: number; y: number; w: number; h: number };
 const RECT_KEY = "taskpad.editorRect";
+const RECT_VERSION_KEY = "taskpad.editorRect.v2";
 
 function defaultRect(): Rect {
   const vw = typeof window === "undefined" ? 1200 : window.innerWidth;
   const vh = typeof window === "undefined" ? 800 : window.innerHeight;
-  const w = Math.min(768, vw - 40);
+  const w = Math.min(900, vw - 40);
   const h = Math.min(680, Math.round(vh * 0.88));
   return { x: Math.round((vw - w) / 2), y: Math.round((vh - h) / 2), w, h };
 }
 
 function loadRect(): Rect {
   if (typeof window === "undefined") return defaultRect();
+  // One-time migration: older saved rectangles were sized for the narrow editor.
+  if (!window.localStorage.getItem(RECT_VERSION_KEY)) {
+    try {
+      window.localStorage.removeItem(RECT_KEY);
+      window.localStorage.setItem(RECT_VERSION_KEY, "1");
+    } catch { /* storage optional */ }
+    return defaultRect();
+  }
   try {
     const raw = window.localStorage.getItem(RECT_KEY);
     if (raw) {
@@ -100,9 +108,6 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
   const [drawing, setDrawing] = useState<string | null>(item.drawing);
   const [drawingDirty, setDrawingDirty] = useState(false);
   const [color, setColor] = useState<string | null>(item.color ?? null);
-  const [fontName, setFontName] = useState(() => getSetting("handFont", DEFAULT_FONT));
-  const [fontOptions, setFontOptions] = useState<string[]>(CURATED_FONTS);
-  const [customFont, setCustomFont] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [rect, setRect] = useState<Rect>(loadRect);
   const [dragging, setDragging] = useState(false);
@@ -112,6 +117,8 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
   const dragRef = useRef<{ sx: number; sy: number; x: number; y: number } | null>(null);
   const resizeRef = useRef<{ sx: number; sy: number; w: number; h: number } | null>(null);
   const initialRef = useRef(item.body);
+  const bodyHtmlRef = useRef<string | null>(item.bodyHtml);
+  const htmlDirtyRef = useRef(false);
   const initialColorRef = useRef(item.color ?? null);
   const colorDirty = color !== initialColorRef.current;
   const pendingDrawing = useRef<{ json: string; thumb: string } | null>(null);
@@ -119,18 +126,6 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
   const getDrawing = useRef<() => { json: string; thumb: string } | null>(null);
   const registerFlush = useCallback((fn: () => void) => { flushDrawing.current = fn; }, []);
   const registerGet = useCallback((fn: () => { json: string; thumb: string }) => { getDrawing.current = fn; }, []);
-
-  useEffect(() => {
-    setCustomFont(!CURATED_FONTS.includes(fontName));
-    api.fonts.list()
-      .then((list) => {
-        const all = Array.from(new Set([DEFAULT_FONT, ...list]));
-        setFontOptions(all);
-      })
-      .catch(() => { /* curated fallback is already in place */ });
-    // Font preference is global; load the list once when the editor opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     setDirty(body !== initialRef.current);
@@ -201,15 +196,6 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
     }
   }
 
-  function changeFont(value: string) {
-    const name = cleanFontName(value);
-    if (!name) return;
-    setFontName(name);
-    applyHandFont(name);
-    setSetting("handFont", name);
-    void api.settings.set("handFont", name).catch(() => {});
-  }
-
   async function discard() {
     // A new note exists in the DB the moment it is opened; discarding always
     // abandons it, whatever the user typed in the editor.
@@ -231,15 +217,22 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
         patch.title = body.trim().split("\n")[0].trim().slice(0, 60) || "Untitled note";
       }
       if (colorDirty) patch.color = color || "";
+      if (htmlDirtyRef.current) patch.bodyHtml = bodyHtmlRef.current || "";
       flushDrawing.current();
       const current = getDrawing.current?.();
       if (current) pendingDrawing.current = current;
       await api.items.update(item.id, patch);
       const pending = pendingDrawing.current;
-      if (pending) await api.drawings.save(item.id, pending.json, pending.thumb);
+      if (pending) {
+        let empty = true;
+        try { empty = (JSON.parse(pending.json).objects || []).length === 0; } catch { /* keep drawing */ }
+        if (empty) await api.drawings.clear(item.id);
+        else await api.drawings.save(item.id, pending.json, pending.thumb);
+      }
       const fresh = await api.items.get(item.id);
       recordEdit(item, fresh);
       initialRef.current = body;
+      htmlDirtyRef.current = false;
       setDirty(false);
       setDrawingDirty(false);
       pendingDrawing.current = null;
@@ -248,13 +241,6 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
     } finally {
       setSaving(false);
     }
-  }
-
-  async function archive() {
-    const after = await api.items.archive(item.id);
-    recordArchive(item, after);
-    onClose();
-    onSaved();
   }
 
   async function doDelete() {
@@ -279,6 +265,7 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
           className={`note-panel absolute ${dragging ? "cursor-grabbing" : ""}`}
           style={{
             background: color ?? cardColor(item),
+            ["--card-tint" as string]: color ?? cardColor(item),
             zoom: drawMaximized ? 1 : scale,
             ...(drawMaximized
               ? { position: "fixed" as const, left: 0, top: 0, width: "100vw", height: "100vh" }
@@ -329,11 +316,13 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
 
             {tab === "edit" && (
               <div className="flex min-h-0 flex-1 flex-col px-10 pb-7">
-                <div className="note-writing relative min-h-0 flex-1 overflow-hidden">
-                  <textarea value={body} onChange={(e) => setBody(e.target.value)} autoFocus
-                    aria-label="Note body" placeholder="Write anything…"
-                    className="note-scroll absolute inset-0 h-full w-full resize-none bg-transparent px-7 py-[18px] font-hand text-[22px] leading-[38px] text-black outline-none placeholder:text-black/30" />
-                </div>
+                <RichEditor initialHtml={item.bodyHtml} initialPlain={item.body}
+                  onChange={(html, plain) => {
+                    bodyHtmlRef.current = html;
+                    htmlDirtyRef.current = true;
+                    setBody(plain);
+                    setDirty(true);
+                  }} />
               </div>
             )}
 
@@ -352,7 +341,6 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
             {!drawMaximized && (
               <footer className="flex shrink-0 flex-wrap items-center gap-4 border-t border-black/10 px-10 py-4">
                 <div className="flex items-center gap-4 text-[12px] text-black/55">
-                  <button onClick={archive} className="transition hover:text-black">Archive</button>
                   <button onClick={() => setConfirmDelete(true)} className="group flex items-center gap-1.5 transition hover:text-red-700" aria-label="Delete card" title="Delete card">
                     <TrashIcon /><span className="pointer-events-none max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-[60px] group-hover:opacity-100">Delete</span>
                   </button>
@@ -364,24 +352,6 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
                       className={`h-5 w-5 rounded-full border-2 transition ${(color ?? cardColor(item)) === c ? "border-black/70" : "border-transparent"}`}
                       style={{ background: c }} />
                   ))}
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-black/45">Font</span>
-                  <select
-                    value={customFont ? "__custom" : fontName}
-                    onChange={(e) => {
-                      if (e.target.value === "__custom") setCustomFont(true);
-                      else { setCustomFont(false); changeFont(e.target.value); }
-                    }}
-                    aria-label="Handwriting font"
-                    className="max-w-[150px] rounded-full bg-black/[0.07] px-2 py-1 text-[11px] text-black outline-none">
-                    {fontOptions.map((f) => <option key={f} value={f}>{f}</option>)}
-                    <option value="__custom">Custom…</option>
-                  </select>
-                  {customFont && (
-                    <input value={fontName} onChange={(e) => changeFont(e.target.value)} aria-label="Custom font name"
-                      className="w-28 rounded-full bg-black/[0.07] px-2 py-1 text-[11px] text-black outline-none" placeholder="Font name" />
-                  )}
                 </div>
                 <div className="ml-auto flex items-center gap-4">
                   <span className="text-[11px] text-black/45">{dirty || drawingDirty || colorDirty ? "Unsaved changes" : "Saved"}</span>

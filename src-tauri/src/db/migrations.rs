@@ -88,6 +88,10 @@ const V2: &str = r#"
 ALTER TABLE items ADD COLUMN color TEXT;
 "#;
 
+const V3: &str = r#"
+ALTER TABLE items ADD COLUMN body_html TEXT;
+"#;
+
 pub fn run(conn: &Connection) -> rusqlite::Result<()> {
     let current: i64 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
@@ -100,6 +104,10 @@ pub fn run(conn: &Connection) -> rusqlite::Result<()> {
     if current < 2 {
         conn.execute_batch(V2)?;
         conn.pragma_update(None, "user_version", 2)?;
+    }
+    if current < 3 {
+        conn.execute_batch(V3)?;
+        conn.pragma_update(None, "user_version", 3)?;
     }
     Ok(())
 }

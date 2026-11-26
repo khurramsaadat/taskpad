@@ -36,6 +36,7 @@ function normalizeThumb(value: unknown): string | null {
 function makeItem(p: Partial<Item> & { title: string }): Item {
   return {
     id: 0, kind: p.kind ?? "note", title: p.title, body: p.body ?? "",
+    bodyHtml: p.bodyHtml || null,
     status: p.kind === "task" ? (p.status ?? "todo") : null,
     stage: p.stage ?? null, waitingOn: p.waitingOn ?? null, location: p.location ?? null,
     priority: p.priority ?? 1, dueOn: p.dueOn ?? null, followUpOn: p.followUpOn ?? null,
@@ -110,7 +111,7 @@ function load(): State {
       // saves and history never crash on an undefined array.
       return {
         items: Array.isArray(parsed.items)
-          ? parsed.items.map((it) => ({ ...it, drawingThumb: normalizeThumb(it.drawingThumb), color: it.color || null }))
+          ? parsed.items.map((it) => ({ ...it, drawingThumb: normalizeThumb(it.drawingThumb), color: it.color || null, bodyHtml: it.bodyHtml || null }))
           : [],
         checklists: Array.isArray(parsed.checklists) ? parsed.checklists : [],
         tags: Array.isArray(parsed.tags) ? parsed.tags : [],
@@ -214,6 +215,7 @@ export const browser = {
         }
         if (k === "status") it.status = v as Item["status"];
         else if (k === "color") it.color = (v as string) || null;
+        else if (k === "bodyHtml") it.bodyHtml = (v as string) || null;
         else if (k === "kind") {
           it.kind = v as Item["kind"];
           if (it.kind === "note") { it.status = null; it.completedAt = null; }
@@ -373,7 +375,7 @@ export const browser = {
       s.settings = {
         close_to_tray: "true", start_with_windows: "false", notifications: "true",
         archiveNudge: "true", autoUpdateCheck: "true", showWhatsNew: "true",
-        globalHotkey: "true", undoEnabled: "true", markdownBody: "true",
+        globalHotkey: "true", undoEnabled: "true",
         dailyNotes: "false", openDailyNote: "false", dueLeadDays: "14", noteReviewDays: "60",
       };
       save(s);
@@ -385,7 +387,7 @@ export const browser = {
     export(): string {
       const s = load();
       const snakeItem = (i: Item) => ({
-        id: i.id, kind: i.kind, title: i.title, body: i.body, status: i.status,
+        id: i.id, kind: i.kind, title: i.title, body: i.body, body_html: i.bodyHtml, status: i.status,
         stage: i.stage, waiting_on: i.waitingOn, location: i.location, priority: i.priority,
         due_on: i.dueOn, follow_up_on: i.followUpOn, follow_up_note: i.followUpNote,
         notified_on: i.notifiedOn, pinned: i.pinned ? 1 : 0, drawing: i.drawing,
@@ -424,6 +426,7 @@ export const browser = {
         return {
           id: Number(g("id", "id")), kind: (g("kind", "kind") as Item["kind"]) ?? "note",
           title: String(g("title", "title") ?? ""), body: String(g("body", "body") ?? ""),
+          bodyHtml: (g("body_html", "bodyHtml") as string) || null,
           status: (g("status", "status") as Item["status"]) ?? null,
           stage: (g("stage", "stage") as string) ?? null,
           waitingOn: (g("waiting_on", "waitingOn") as string) ?? null,

@@ -7,6 +7,7 @@ pub struct Item {
     pub kind: String,
     pub title: String,
     pub body: String,
+    pub body_html: Option<String>,
     pub status: Option<String>,
     pub stage: Option<String>,
     pub waiting_on: Option<String>,
@@ -36,6 +37,7 @@ pub struct NewItem {
     pub kind: Option<String>,
     pub title: String,
     pub body: Option<String>,
+    pub body_html: Option<String>,
     pub status: Option<String>,
     pub stage: Option<String>,
     pub waiting_on: Option<String>,
@@ -53,6 +55,7 @@ pub struct NewItem {
 pub struct ItemPatch {
     pub title: Option<String>,
     pub body: Option<String>,
+    pub body_html: Option<String>,
     pub kind: Option<String>,
     pub status: Option<String>,
     pub stage: Option<Option<String>>,

@@ -6,7 +6,6 @@ import pkg from "../../package.json";
 import { getSetting as getLocalSetting, setSetting as setLocalSetting } from "@/lib/settings";
 
 const DEFAULTS: Record<string, string> = {
-  markdownBody: "true",
   theme: "system",
   dailyNotes: "false",
   openDailyNote: "false",
@@ -24,7 +23,6 @@ const DEFAULTS: Record<string, string> = {
 
 interface ToggleDef { key: string; label: string; description: string; desktopOnly?: boolean }
 const TOGGLES: ToggleDef[] = [
-  { key: "markdownBody", label: "Render markdown in bodies", description: "Lite formatting: **bold**, - bullets, [[links]]." },
   { key: "dailyNotes", label: "Daily notes", description: "Ensure a dated note exists on launch." },
   { key: "openDailyNote", label: "Open daily note on launch", description: "Jump straight into today's note." },
   { key: "archiveNudge", label: "Stale-note nudge", description: "Highlight notes untouched for 60 days." },
@@ -200,6 +198,14 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
     }
     setUpdateStep("installing");
     try {
+      // Leave a restore point before the installer replaces app files.
+      try {
+        await api.data.backup();
+      } catch (e) {
+        setUpdateStep("error");
+        setStatus(`Backup failed — update stopped. ${String(e)}`);
+        return;
+      }
       await update.install();
     } catch (e) {
       setUpdateStep("error");
@@ -270,7 +276,7 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="settings-root mx-auto max-w-3xl space-y-6">
       <div>
         <h1 className="text-xl font-bold">Settings</h1>
         <p className="text-xs text-[var(--color-muted)]">
@@ -335,7 +341,7 @@ export default function Settings({ onChanged }: { onChanged?: () => void }) {
                 Download complete — ready to install
               </div>
               <p className="text-xs text-[var(--color-ink-soft)]">
-                Clicking below will close Taskpad and reopen it with version {updateVersion}. Save any work first.
+                Clicking below will close Taskpad and reopen it with version {updateVersion}. A backup will be created first.
               </p>
               <div className="flex gap-2">
                 <button onClick={installUpdate} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)]">Install &amp; reopen</button>

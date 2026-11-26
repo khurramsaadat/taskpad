@@ -4,9 +4,9 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { api, isTauri } from "@/lib/tauri";
 import type { Item, ItemStatus } from "@/lib/types";
 import { parseCapture } from "@/lib/priority";
-import { STATUS_LABEL } from "@/lib/labels";
 import { cardColor, cardRotation } from "@/lib/card-colors";
 import { renderMarkdown } from "@/lib/markdown";
+import DOMPurify from "dompurify";
 import { getSetting, setSetting } from "@/lib/settings";
 import {
   undoStore, recordCreate, recordArchive,
@@ -34,11 +34,9 @@ export default function Home() {
   const [captureTitle, setCaptureTitle] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [markdownBody, setMarkdownBody] = useState(getSetting("markdownBody", "true") === "true");
   const [settingsVersion, setSettingsVersion] = useState(0);
   const [whatsNew, setWhatsNew] = useState(false);
   const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false, lastLabel: "", redoLabel: "" });
-  const [bodyModes, setBodyModes] = useState<Map<number, boolean>>(new Map());
   const [tags, setTags] = useState<import("@/lib/types").Tag[]>([]);
   const [uiScale, setUiScale] = useState(Number(getSetting("uiScale", "1")) || 1);
 
@@ -136,14 +134,6 @@ export default function Home() {
     const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
     return items.filter((i) => i.kind === "note" && i.createdAt < cutoff);
   }, [items, archiveNudge, settingsVersion]);
-
-  function togglePreview(id: number) {
-    setBodyModes((prev) => {
-      const next = new Map(prev);
-      next.set(id, !(next.get(id) ?? markdownBody));
-      return next;
-    });
-  }
 
   function openCapture(kind?: "note" | "task") {
     const chosen = kind ?? (getSetting("captureDefault", "note") === "task" ? "task" : "note");
@@ -255,7 +245,6 @@ export default function Home() {
 
   useEffect(() => {
     const update = () => {
-      setMarkdownBody(getSetting("markdownBody", "true") === "true");
       undoStore.setEnabled(getSetting("undoEnabled", "true") === "true");
       setSettingsVersion((v) => v + 1);
     };
@@ -399,41 +388,24 @@ export default function Home() {
                   className="sticky group mb-4 break-inside-avoid border border-black/10 p-4"
                   style={{ background: cardColor(item), transform: `rotate(${cardRotation(item)})` }}
                 >
-                  <div className="mb-2 flex items-start gap-2 text-black">
-                    <span className="text-[10px] italic leading-tight">
-                      {item.kind === "note" ? "Note" : STATUS_LABEL[item.status!]}
+                  <div className="mb-2 flex items-start justify-end text-black">
+                    <span className="text-[10px]" title={`Edited ${new Date(item.updatedAt).toLocaleString()}`}>
+                      {new Date(item.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
                     </span>
-                    <div className="ml-auto flex items-center gap-2">
-                      {item.checklistCount > 0 && <span className="text-[10px]">☑ {item.checklistCount}</span>}
-                      <span className="text-[10px]" title={`Added ${new Date(item.createdAt).toLocaleString()}`}>
-                        {new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-                      </span>
-                      {item.body && (
-                        <button onClick={() => togglePreview(item.id)} className="rounded px-1 text-[10px] opacity-60 transition hover:opacity-100 group-hover:opacity-100 focus:opacity-100" title="Toggle preview / raw body">
-                          {(bodyModes.get(item.id) ?? markdownBody) ? "Aa" : "</>"}
-                        </button>
-                      )}
-                    </div>
                   </div>
-                  {item.body && ((bodyModes.get(item.id) ?? markdownBody) ? (
-                    <div className="font-hand text-[15px] leading-relaxed text-black [&_p]:text-[15px] [&_li]:text-[15px] [&_div]:text-[15px] [&_a]:text-black" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
-                  ) : (
-                    <p className="whitespace-pre-wrap font-hand text-[15px] leading-relaxed text-black">{item.body}</p>
-                  ))}
+                  {item.bodyHtml ? (
+                    <div className="card-body font-hand text-[15px] leading-relaxed text-black"
+                      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(item.bodyHtml) }} />
+                  ) : item.body ? (
+                    <div className="card-body font-hand text-[15px] leading-relaxed text-black"
+                      dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
+                  ) : null}
                   {item.drawingThumb && (
                     <img
                       src={`data:image/webp;base64,${item.drawingThumb}`}
                       alt="sketch"
                       className="mt-2 w-full rounded-md border border-[var(--color-line)]"
                     />
-                  )}
-                  {item.stage && <p className="mt-1 text-xs italic text-black">stage: {item.stage}</p>}
-                  {item.waitingOn && <p className="mt-1 text-xs text-black">waiting on {item.waitingOn}</p>}
-                  {(item.dueOn || item.followUpOn) && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {item.dueOn && <span className="bg-black/10 px-1.5 py-0.5 text-[10px] text-black">due {item.dueOn}</span>}
-                      {item.followUpOn && <span className="bg-black/10 px-1.5 py-0.5 text-[10px] text-black">follow up {item.followUpOn}</span>}
-                    </div>
                   )}
                 </article>
               ))}

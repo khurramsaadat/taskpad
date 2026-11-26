@@ -19,6 +19,12 @@ export function cleanFontName(value: string): string {
   return value.replace(/["';<>]/g, "").trim();
 }
 
+// Icon and symbol fonts render glyphs instead of letters, so keep them out
+// of the picker; they are a common accidental choice on Windows.
+export function isTextFont(value: string): boolean {
+  return !/icon|symbol|wingding|webding|dingbat|emoji|marlett/i.test(value);
+}
+
 export function fontStack(value: string): string {
   return `"${cleanFontName(value)}", cursive`;
 }

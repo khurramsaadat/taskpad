@@ -80,14 +80,14 @@ export async function applyItemState(s: Item) {
   if (s.kind === "note") {
     await api.items.update(s.id, {
       kind: "note", archived,
-      title: s.title, body: s.body, stage: s.stage, waitingOn: s.waitingOn,
+      title: s.title, body: s.body, bodyHtml: s.bodyHtml, stage: s.stage, waitingOn: s.waitingOn,
       location: s.location, priority: s.priority, dueOn: s.dueOn,
       followUpOn: s.followUpOn, pinned: s.pinned, color: s.color || "",
     });
   } else {
     await api.items.update(s.id, {
       kind: "task", archived,
-      title: s.title, body: s.body, stage: s.stage, waitingOn: s.waitingOn,
+      title: s.title, body: s.body, bodyHtml: s.bodyHtml, stage: s.stage, waitingOn: s.waitingOn,
       location: s.location, priority: s.priority, dueOn: s.dueOn,
       followUpOn: s.followUpOn, pinned: s.pinned, color: s.color || "",
     });
@@ -121,7 +121,7 @@ export function recordCreate(item: Item) {
     undo: async () => { await api.items.delete(currentId); },
     redo: async () => {
       const created = await api.items.create({
-        kind: item.kind, title: item.title, body: item.body, status: item.status ?? undefined,
+        kind: item.kind, title: item.title, body: item.body, bodyHtml: item.bodyHtml, status: item.status ?? undefined,
         stage: item.stage ?? undefined, waitingOn: item.waitingOn ?? undefined,
         location: item.location ?? undefined, priority: item.priority,
         dueOn: item.dueOn ?? undefined, followUpOn: item.followUpOn ?? undefined,
@@ -144,7 +144,7 @@ export function recordDelete(
     label: `Deleted "${item.title}"`,
     undo: async () => {
       const created = await api.items.create({
-        kind: item.kind, title: item.title, body: item.body, status: item.status ?? undefined,
+        kind: item.kind, title: item.title, body: item.body, bodyHtml: item.bodyHtml, status: item.status ?? undefined,
         stage: item.stage ?? undefined, waitingOn: item.waitingOn ?? undefined,
         location: item.location ?? undefined, priority: item.priority,
         dueOn: item.dueOn ?? undefined, followUpOn: item.followUpOn ?? undefined,
