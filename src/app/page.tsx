@@ -17,6 +17,7 @@ import Today from "@/components/Today";
 import Templates from "@/components/Templates";
 import Settings from "@/components/Settings";
 import CommandPalette, { type View } from "@/components/CommandPalette";
+import pkg from "../../package.json";
 
 type Filter = "all" | "checklists" | "sketches";
 
@@ -76,15 +77,22 @@ export default function Home() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      const typing = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      if (e.isComposing) return;
+      const target = e.target as HTMLElement | null;
+      const typing = !!target && (
+        target.isContentEditable ||
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        !!target.closest("[contenteditable='true']")
+      );
+      if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) doRedo(); else doUndo();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
-      } else if (!typing && e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey) {
+      } else if (!typing && e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         void newNote();
       } else if (!typing && e.key === "/") {
@@ -225,9 +233,9 @@ export default function Home() {
   useEffect(() => {
     if (getSetting("showWhatsNew", "true") !== "true") return;
     const seen = getSetting("whatsNewSeen", "");
-    if (seen === "0.3.0") return;
+    if (seen === pkg.version) return;
     setWhatsNew(true);
-    setSetting("whatsNewSeen", "0.3.0");
+    setSetting("whatsNewSeen", pkg.version);
   }, []);
 
   useEffect(() => {
@@ -444,6 +452,7 @@ export default function Home() {
 
       {editing && (
         <ItemDrawer
+          key={editing.id}
           item={editing}
           isNew={newNoteId === editing.id}
           onClose={() => { setEditing(null); setNewNoteId(null); }}
@@ -513,13 +522,13 @@ export default function Home() {
       {whatsNew && (
         <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-[var(--color-card)] p-5 shadow-2xl">
-            <h2 className="mb-1 text-lg font-bold">What's new in 0.3.0</h2>
+            <h2 className="mb-1 text-lg font-bold">What's new in {pkg.version}</h2>
             <p className="mb-3 text-xs text-[var(--color-muted)]">Shown once. Turn this off in Settings → Features.</p>
             <ul className="mb-4 space-y-1 text-sm text-[var(--color-ink-soft)]">
-              <li>• Command palette (Ctrl+K) and natural-language capture</li>
-              <li>• Quick filters and natural-language capture</li>
-              <li>• Daily notes and markdown-lite</li>
-              <li>• Contexts (@) and spaces (+)</li>
+              <li>• Paste, drop or insert screenshots straight into a note</li>
+              <li>• Resize, rotate and crop images inside the card</li>
+              <li>• Undo now edits the text instead of the note</li>
+              <li>• Escape no longer throws away a draft mid-sentence</li>
             </ul>
             <button onClick={() => setWhatsNew(false)} className="w-full rounded-lg bg-[var(--color-ink)] px-3 py-2 text-sm font-medium text-[var(--color-paper)]">Got it</button>
           </div>

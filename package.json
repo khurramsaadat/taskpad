@@ -1,6 +1,6 @@
 {
   "name": "notes-rust",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -20,6 +20,7 @@
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@tiptap/core": "^3.35.0",
     "@tiptap/extension-font-family": "^3.35.0",
+    "@tiptap/extension-image": "3.35.0",
     "@tiptap/extension-placeholder": "^3.35.0",
     "@tiptap/extension-table": "^3.35.0",
     "@tiptap/extension-text-align": "^3.35.0",

@@ -133,16 +133,34 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key !== "Escape") return;
+      const target = e.target as HTMLElement | null;
+      // Let nested fields (sketch text, font inputs) handle their own Escape.
+      if (target?.closest("input, textarea, select")) return;
+      if (confirmDelete) {
         e.preventDefault();
         e.stopPropagation();
-        if (drawMaximized) setDrawMaximized(false);
-        else void discard();
+        setConfirmDelete(false);
+        return;
       }
+      // Leave Escape to overlays outside this panel (command palette).
+      const panel = panelRef.current;
+      if (panel && target && target !== document.body && !panel.contains(target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // Escape while writing should step out of the text, not throw the draft away.
+      if (target?.closest("[contenteditable='true']")) {
+        (document.activeElement as HTMLElement | null)?.blur();
+        return;
+      }
+      if (drawMaximized) setDrawMaximized(false);
+      else void discard();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose, drawMaximized]);
+  }, [confirmDelete, drawMaximized, discard]);
+
+  useEffect(() => () => { document.body.style.userSelect = ""; }, []);
 
   useEffect(() => {
     try { window.localStorage.setItem(RECT_KEY, JSON.stringify(rect)); } catch { /* storage optional */ }
@@ -186,17 +204,22 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
     }
   }
 
+  function clearDragState() {
+    dragRef.current = null;
+    resizeRef.current = null;
+    setDragging(false);
+    document.body.style.userSelect = "";
+  }
+
   function endPointer(e: React.PointerEvent<HTMLDivElement>) {
     if (dragRef.current || resizeRef.current) {
-      dragRef.current = null;
-      resizeRef.current = null;
-      setDragging(false);
-      document.body.style.userSelect = "";
+      clearDragState();
       try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
     }
   }
 
   async function discard() {
+    clearDragState();
     // A new note exists in the DB the moment it is opened; discarding always
     // abandons it, whatever the user typed in the editor.
     if (isNew) {
@@ -244,6 +267,7 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
   }
 
   async function doDelete() {
+    clearDragState();
     const [checks, tags] = await Promise.all([
       api.checklists.list(item.id), api.tags.forItem(item.id),
     ]);

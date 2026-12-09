@@ -123,6 +123,9 @@ body {
   padding: 4px 8px;
   background-color: color-mix(in srgb, var(--card-tint, #fffdf8) 85%, white);
 }
+.card-body img, .tiptap img { max-width: 100%; height: auto; border-radius: 6px; }
+.tiptap img.card-image { display: block; margin: 0.35em 0; cursor: pointer; }
+.tiptap img.ProseMirror-selectednode { outline: 2px solid rgba(59, 130, 246, 0.9); }
 .tiptap { min-height: 100%; outline: none; }
 .tiptap p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
