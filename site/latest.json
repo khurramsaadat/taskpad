@@ -1,11 +1,11 @@
 {
-  "version": "0.9.7",
+  "version": "0.9.8",
   "notes": "See changelog.",
-  "pub_date": "2026-11-26T09:50:45.475Z",
+  "pub_date": "2026-12-09T06:37:58.542Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRMDNNRkxlNHZXUWluYnBLOG0zeG9jcXBuVWZWTXZXUHR1N3RiTUJTWWFVSnBMWmtpVE9xSlBpbVFTMUVicFpQRTMrOEdSUWlwdjlPNGJoV2g3a3o5RlFvWlVkeWt2aXdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1Njg2NjQ1CWZpbGU6VGFza3BhZF8wLjkuN194NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjcKMkJvZ3dLK1ZCUDVFM0dQdzRQQzFwUUh0WHAzUVNySzJ5ckVDZ0JPUzBWVWgvaFBhRlVWTVBZUGoybDZEMEZHS1hJMTU5VUxrWEFaL0c5bXQzL1J2REE9PQo=",
-      "url": "https://taskpad-01.netlify.app/releases/Taskpad_0.9.7_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRMDNNRkxlNHZXUXBJOG0vQWh1SDdsa2JmM3kxcEk3ODZ4TkZaMjF1T281Y1BtZHVYbkJpbndHbWM0YzVLckNDUWFRdUJqaGIxSUZqOXhRQzdHNEFiZHBJTUNrWkRhNXdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzk4Mjc4CWZpbGU6VGFza3BhZF8wLjkuOF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjgKbnRDWS9vZUdoQ3VYWDcwTEdzV2xTaU51aTArZ2dtU29acmJlYUttQnZBRG44RHFuVU5Xb3ljcXJpeXhZemZsWVpTVmlrWTYvb0xJV3poQkRJREtjREE9PQo=",
+      "url": "https://taskpad-01.netlify.app/releases/Taskpad_0.9.8_x64-setup.exe"
     }
   }
 }
