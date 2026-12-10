@@ -70,7 +70,7 @@ export default function Header({ view, search, onViewChange, onSearchChange, onN
 
       {mounted && !isTauri && (
         <a
-          href="/site/index.html"
+            href="/download.html"
           className="ml-auto hidden items-center gap-1.5 rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm text-[var(--color-ink-soft)] transition hover:border-[var(--color-ink)] hover:text-[var(--color-ink)] sm:inline-flex"
           title="Get the desktop app — faster, offline, auto-updates"
         >
