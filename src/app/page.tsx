@@ -307,9 +307,7 @@ export default function Home() {
             />
           )}
 
-          {view === "board" && (
-            <Board items={items} onOpen={(item) => dispatch({ type: "EDIT_ITEM", item })} onChanged={refresh} />
-          )}
+          {view === "board" && <Board />}
 
           {view === "today" && (
             <Today items={items} onOpen={(item) => dispatch({ type: "EDIT_ITEM", item })} onChanged={refresh} onCreateDailyNote={createDailyNote} />

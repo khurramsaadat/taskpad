@@ -21,14 +21,36 @@
 - File naming: `Taskpad_X.Y.Z_x64-setup.exe`
 
 ### Signing
-- The **private signing key** is stored in `src-tauri/updater.key` (password-protected)
-- The key **password** is only in GitHub Secrets (`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`)
+- The **private signing key** is in `src-tauri/updater.key`
+- The key **password is a single space character** `" "`
 - The **public key** is in `tauri.conf.json` under `plugins.updater.pubkey`
-- **Do NOT try to sign locally** — the key password is not available locally
-- **Always use GitHub Actions CI** for signed builds: push a git tag `vX.Y.Z` to trigger
-- CI workflow: `.github/workflows/release.yml` (triggers on `push tags: v*`)
+- GitHub Secrets: `TAURI_SIGNING_PRIVATE_KEY` = key file content, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` = `" "` (one space)
+
+### How to Build & Sign Locally
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content "src-tauri\updater.key" -Raw).Trim()
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = " "
+pnpm tauri build
+```
+Then sign the exe:
+```powershell
+npx tauri signer sign --password " " "path\to\Taskpad_X.Y.Z_x64-setup.exe"
+```
+
+### Full Release Checklist (ALWAYS follow this)
+1. Bump version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`
+2. Build: `pnpm tauri build`
+3. Sign: `npx tauri signer sign --password " " <path-to-exe>`
+4. Copy exe + .sig to `site/releases/`
+5. Update `site/latest.json` — set `version`, `signature` (from .sig file), `url`, `pub_date`
+6. Update `site/index.html` — add version to history section
+7. Commit and push to main
+8. Install locally: run the exe from `site/releases/`
+
+### CI Pipeline (GitHub Actions)
+- Workflow: `.github/workflows/release.yml` (triggers on `push tags: v*`)
 - CI builds, signs, copies exe + sig to `site/releases/`, runs `scripts/stage-release.mjs`, deploys to Netlify
-- The `.sig` file content goes into the `signature` field of `latest.json`
+- Requires GitHub Secrets: `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID`
 
 ### Updater
 - `latest.json` in `site/` controls the auto-updater
@@ -49,7 +71,7 @@
   1. `package.json` → `version`
   2. `src-tauri/tauri.conf.json` → `version`
   3. `src-tauri/Cargo.toml` → `version`
-- Current version: **0.9.9**
+- Current version: **1.0.0**
 
 ## Important Conventions
 - **PowerShell**: Use `;` to chain commands (not `&&`)
