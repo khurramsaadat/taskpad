@@ -61,12 +61,20 @@ const SHORTCUTS: Array<[string, string]> = [
   ["Win+H", "Windows voice typing (desktop)"],
 ];
 
+const THEME_CSS: Record<string, string> = {
+  day: ":root{color-scheme:light;--color-paper:#f0f8f8;--color-card:#ffffff;--color-ink:#1b2b2b;--color-ink-soft:#5b7474;--color-line:#c9dedf;--color-muted:#6d8585}",
+  night: ":root{color-scheme:dark;--color-paper:#000000;--color-card:#0a0d0d;--color-ink:#eaf5f5;--color-ink-soft:#b3caca;--color-line:#25302f;--color-muted:#8aa3a3}",
+};
+
 function applyTheme(value: string) {
   if (typeof document === "undefined") return;
-  if (value === "day" || value === "night") {
-    document.documentElement.setAttribute("data-theme", value);
-  } else {
-    document.documentElement.removeAttribute("data-theme");
+  let el = document.getElementById("tp-theme");
+  const css = THEME_CSS[value] ?? "";
+  if (css) {
+    if (!el) { el = document.createElement("style"); el.id = "tp-theme"; document.head.appendChild(el); }
+    el.textContent = css;
+  } else if (el) {
+    el.remove();
   }
 }
 

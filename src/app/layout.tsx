@@ -48,10 +48,17 @@ export default function RootLayout({
   return (
     <html lang="en" className={shadows.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html:
-          `try{var t=localStorage.getItem('taskpad.setting.theme')||'system';if(t==='day'||t==='night')document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme')}catch(e){}` +
-          `try{var f=localStorage.getItem('taskpad.setting.handFont');if(f){f=f.replace(/["';<>]/g,'').trim();if(f)document.documentElement.style.setProperty('--font-hand','"' + f + '", cursive')}}catch(e){}`
-        }} />
+        <script dangerouslySetInnerHTML={{ __html: [
+          `(function(){try{`,
+          `var t=localStorage.getItem('taskpad.setting.theme')||'system';`,
+          `var css='';`,
+          `if(t==='day')css=':root{color-scheme:light;--color-paper:#f0f8f8;--color-card:#ffffff;--color-ink:#1b2b2b;--color-ink-soft:#5b7474;--color-line:#c9dedf;--color-muted:#6d8585}';`,
+          `if(t==='night')css=':root{color-scheme:dark;--color-paper:#000000;--color-card:#0a0d0d;--color-ink:#eaf5f5;--color-ink-soft:#b3caca;--color-line:#25302f;--color-muted:#8aa3a3}';`,
+          `var f=localStorage.getItem('taskpad.setting.handFont');`,
+          `if(f){f=f.replace(/["';<>]/g,'').trim();if(f)css+=':root{--font-hand:"'+f+'",cursive}'}`,
+          `if(css){var s=document.createElement('style');s.id='tp-theme';s.textContent=css;document.head.appendChild(s)}`,
+          `}catch(e){}})();`,
+        ].join("") }} />
       </head>
       <body suppressHydrationWarning>{children}</body>
     </html>
