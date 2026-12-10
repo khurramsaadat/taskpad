@@ -3,10 +3,20 @@
 
 import type {
   Item, ItemFilter, NewItem, ItemPatch, ChecklistItem, Tag,
-  Template, NewTemplate, ExportBundle, ItemEvent,
+  Template, NewTemplate, ItemEvent,
 } from "./types";
 
 const KEY = "taskpad.browser.v1";
+
+// In-memory cache — avoids re-parsing the full state from localStorage on
+// every API call. Invalidated on cross-tab writes via the storage event.
+let _cache: State | null = null;
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => { if (e.key === KEY) _cache = null; });
+}
+
+/** Clear the in-memory cache (exposed for tests). */
+export function _resetCache() { _cache = null; }
 
 interface State {
   items: Item[];
@@ -102,14 +112,13 @@ function seed(): State {
 }
 
 function load(): State {
+  if (_cache) return _cache;
   if (typeof window === "undefined") return seed();
   try {
     const raw = window.localStorage.getItem(KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<State>;
-      // Older saved states may predate some collections — fill in defaults so
-      // saves and history never crash on an undefined array.
-      return {
+      _cache = {
         items: Array.isArray(parsed.items)
           ? parsed.items.map((it) => ({ ...it, drawingThumb: normalizeThumb(it.drawingThumb), color: it.color || null, bodyHtml: it.bodyHtml || null }))
           : [],
@@ -121,6 +130,7 @@ function load(): State {
         events: Array.isArray(parsed.events) ? parsed.events : [],
         nextId: Number(parsed.nextId) || 100,
       } as State;
+      return _cache;
     }
   } catch {
     // ignore corrupt storage and reseed
@@ -131,6 +141,7 @@ function load(): State {
 }
 
 function save(s: State) {
+  _cache = s;
   if (typeof window === "undefined") return;
   window.localStorage.setItem(KEY, JSON.stringify(s));
 }
@@ -208,7 +219,7 @@ export const browser = {
       if (!it) throw new Error(`item ${id} not found`);
       const beforeJson = JSON.stringify(it);
       (Object.keys(patch) as Array<keyof ItemPatch>).forEach((k) => {
-        let v: unknown = patch[k];
+        const v: unknown = patch[k];
         if (k === "archived") {
           it.archivedAt = v ? now() : null;
           return;
@@ -250,7 +261,7 @@ export const browser = {
       s.itemTags = s.itemTags.filter(([a]) => a !== id);
       save(s);
     },
-    reorder(id: number, beforeId: number | null, _status?: string): void {
+    reorder(id: number, beforeId: number | null, _status?: string): void { void _status;
       const s = load();
       const before = beforeId ? s.items.find((i) => i.id === beforeId) : undefined;
       const it = s.items.find((i) => i.id === id)!;

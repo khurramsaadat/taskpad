@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import DOMPurify from "dompurify";
 import { cardColor, cardRotation } from "@/lib/card-colors";
 import { renderMarkdown } from "@/lib/markdown";
@@ -37,11 +37,12 @@ export default function Wall({ items, tags, search, filter, archiveNudge, onFilt
     }
   }, [items, filter, search]);
 
+  const [mountedAt] = useState(() => Date.now());
   const staleNotes = useMemo(() => {
     if (!archiveNudge) return [];
-    const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
+    const cutoff = mountedAt - 60 * 24 * 60 * 60 * 1000;
     return items.filter((i) => i.kind === "note" && i.createdAt < cutoff);
-  }, [items, archiveNudge]);
+  }, [items, archiveNudge, mountedAt]);
 
   return (
     <>

@@ -144,7 +144,7 @@ export default function RichEditor({ initialHtml, initialPlain, onChange }: Prop
   const [imageNotice, setImageNotice] = useState("");
   const [crop, setCrop] = useState<CropState | null>(null);
   const changeRef = useRef(onChange);
-  changeRef.current = onChange;
+  useEffect(() => { changeRef.current = onChange; });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const insertImagesRef = useRef<(files: File[]) => void>(() => {});
   const selectImageRef = useRef<(pos: number) => void>(() => {});

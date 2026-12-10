@@ -53,7 +53,7 @@ export default function RootLayout({
           `try{var f=localStorage.getItem('taskpad.setting.handFont');if(f){f=f.replace(/["';<>]/g,'').trim();if(f)document.documentElement.style.setProperty('--font-hand','"' + f + '", cursive')}}catch(e){}`
         }} />
       </head>
-      <body>{children}</body>
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
 }

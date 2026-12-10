@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import { api } from "@/lib/tauri";
 import { recordStatus, recordEdit } from "@/lib/undo";
 import type { Item } from "@/lib/types";
@@ -14,6 +13,58 @@ function daysBetween(a: string, b: string) {
   const da = new Date(a + "T00:00:00").getTime();
   const db = new Date(b + "T00:00:00").getTime();
   return Math.round((db - da) / (24 * 60 * 60 * 1000));
+}
+
+function Section({
+  title, items, accent, onDone, onSnooze, onOpen,
+}: {
+  title: string;
+  items: Item[];
+  accent?: string;
+  onDone: (i: Item) => void;
+  onSnooze: (i: Item) => void;
+  onOpen: (i: Item) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <section className="mb-6">
+      <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+        <span className="h-2 w-2 rounded-full" style={{ background: accent ?? "var(--color-muted)" }} />
+        {title}
+        <span className="rounded-full bg-[var(--color-card)] px-2 py-0.5 text-xs text-[var(--color-muted)]">
+          {items.length}
+        </span>
+      </h2>
+      <div className="space-y-2">
+        {items.map((item) => (
+          <div
+            key={item.id}
+            className="flex items-center gap-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-3"
+          >
+            <button
+              onClick={() => onDone(item)}
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--color-line)] hover:border-[var(--color-status-done)] hover:bg-[var(--color-status-done)]/10"
+              title="Mark done"
+            >
+              {item.status === "done" ? "✓" : ""}
+            </button>
+            <div className="min-w-0 flex-1 cursor-pointer" onDoubleClick={() => onOpen(item)}>
+              <div className="font-medium leading-tight">{item.title}</div>
+              <div className="text-xs text-[var(--color-muted)]">
+                {item.kind === "note" ? "note" : item.status}
+                {item.dueOn ? ` · due ${item.dueOn}` : ""}
+                {item.followUpOn ? ` · follow up ${item.followUpOn}` : ""}
+                {item.waitingOn ? ` · waiting on ${item.waitingOn}` : ""}
+              </div>
+            </div>
+            <button onClick={() => onSnooze(item)} className="text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)]" title="Snooze to tomorrow">
+              Snooze
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 interface Props {
@@ -51,49 +102,6 @@ export default function Today({ items, onOpen, onChanged, onCreateDailyNote }: P
     onChanged();
   }
 
-  function Section({ title, items, accent }: { title: string; items: Item[]; accent?: string }) {
-    if (items.length === 0) return null;
-    return (
-      <section className="mb-6">
-        <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-          <span className="h-2 w-2 rounded-full" style={{ background: accent ?? "var(--color-muted)" }} />
-          {title}
-          <span className="rounded-full bg-[var(--color-card)] px-2 py-0.5 text-xs text-[var(--color-muted)]">
-            {items.length}
-          </span>
-        </h2>
-        <div className="space-y-2">
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-center gap-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] p-3"
-            >
-              <button
-                onClick={() => markDone(item)}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--color-line)] hover:border-[var(--color-status-done)] hover:bg-[var(--color-status-done)]/10"
-                title="Mark done"
-              >
-                {item.status === "done" ? "✓" : ""}
-              </button>
-              <div className="min-w-0 flex-1 cursor-pointer" onDoubleClick={() => onOpen(item)}>
-                <div className="font-medium leading-tight">{item.title}</div>
-                <div className="text-xs text-[var(--color-muted)]">
-                  {item.kind === "note" ? "note" : item.status}
-                  {item.dueOn ? ` · due ${item.dueOn}` : ""}
-                  {item.followUpOn ? ` · follow up ${item.followUpOn}` : ""}
-                  {item.waitingOn ? ` · waiting on ${item.waitingOn}` : ""}
-                </div>
-              </div>
-              <button onClick={() => snooze(item)} className="text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)]" title="Snooze to tomorrow">
-                Snooze
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
-    );
-  }
-
   const hasAnything = overdue.length || dueToday.length || followUps.length || comingUp.length || waiting.length;
 
   return (
@@ -105,11 +113,11 @@ export default function Today({ items, onOpen, onChanged, onCreateDailyNote }: P
       {!hasAnything && (
         <p className="text-[var(--color-muted)]">Nothing due or nudging. Enjoy the quiet.</p>
       )}
-      <Section title="Overdue" items={overdue} accent="var(--color-status-waiting)" />
-      <Section title="Due today" items={dueToday} accent="var(--color-status-progress)" />
-      <Section title="Follow-ups today" items={followUps} accent="var(--color-status-waiting)" />
-      <Section title="Coming up (next 14 days)" items={comingUp} accent="var(--color-muted)" />
-      <Section title="Waiting on something" items={waiting} accent="var(--color-status-waiting)" />
+      <Section title="Overdue" items={overdue} accent="var(--color-status-waiting)" onDone={markDone} onSnooze={snooze} onOpen={onOpen} />
+      <Section title="Due today" items={dueToday} accent="var(--color-status-progress)" onDone={markDone} onSnooze={snooze} onOpen={onOpen} />
+      <Section title="Follow-ups today" items={followUps} accent="var(--color-status-waiting)" onDone={markDone} onSnooze={snooze} onOpen={onOpen} />
+      <Section title="Coming up (next 14 days)" items={comingUp} accent="var(--color-muted)" onDone={markDone} onSnooze={snooze} onOpen={onOpen} />
+      <Section title="Waiting on something" items={waiting} accent="var(--color-status-waiting)" onDone={markDone} onSnooze={snooze} onOpen={onOpen} />
     </div>
   );
 }

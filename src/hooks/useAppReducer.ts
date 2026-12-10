@@ -1,5 +1,4 @@
 import type { Item, Tag } from "@/lib/types";
-import { getSetting } from "@/lib/settings";
 
 export type View = "wall" | "board" | "today" | "templates" | "settings";
 export type Filter = "all" | "checklists" | "sketches";
@@ -56,7 +55,7 @@ export function createInitialState(): AppState {
     toast: null,
     settingsVersion: 0,
     whatsNew: false,
-    uiScale: Number(getSetting("uiScale", "1")) || 1,
+    uiScale: 1,
   };
 }
 

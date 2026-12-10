@@ -8,6 +8,7 @@ import { getSetting, setSetting } from "@/lib/settings";
 import { undoStore, recordCreate, recordArchive } from "@/lib/undo";
 import { appReducer, createInitialState, type View } from "@/hooks/useAppReducer";
 
+import ErrorBoundary from "@/components/ErrorBoundary";
 import Header from "@/components/Header";
 import Wall from "@/components/Wall";
 import Board from "@/components/Board";
@@ -33,9 +34,18 @@ export default function Home() {
     { canUndo: false, canRedo: false, lastLabel: "", redoLabel: "" },
   );
 
-  // Always-current ref so the keyboard handler never sees stale state
   const stateRef = useRef(state);
-  stateRef.current = state;
+  const actionsRef = useRef<{ doUndo: () => Promise<void>; doRedo: () => Promise<void>; newNote: () => Promise<void> }>(null!);
+
+  // Sync refs after every render so event handlers always read latest values
+  useEffect(() => { stateRef.current = state; });
+  useEffect(() => { actionsRef.current = { doUndo, doRedo, newNote }; });
+
+  // Hydrate client-only settings after mount (avoids SSG/hydration mismatch)
+  useEffect(() => {
+    const saved = Number(getSetting("uiScale", "1")) || 1;
+    if (saved !== 1) dispatch({ type: "SET_SCALE", scale: saved });
+  }, []);
 
   // ---- Data fetching ----
 
@@ -54,7 +64,7 @@ export default function Home() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  // ---- Undo / Redo (stable callbacks — only depend on refresh which is stable) ----
+  // ---- Undo / Redo ----
 
   const doUndo = useCallback(async () => {
     const label = undoStore.lastLabel();
@@ -83,10 +93,7 @@ export default function Home() {
     }
   }, [refresh]);
 
-  // ---- Keyboard shortcuts (single listener, reads latest state via refs) ----
-
-  const actionsRef = useRef({ doUndo, doRedo, newNote });
-  actionsRef.current = { doUndo, doRedo, newNote };
+  // ---- Keyboard shortcuts ----
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -154,9 +161,7 @@ export default function Home() {
         const { check } = await import("@tauri-apps/plugin-updater");
         const u = await check();
         if (u) dispatch({ type: "TOAST", message: `Update ${u.version} available — open Settings to install.` });
-      } catch {
-        // offline or endpoint down — silent
-      }
+      } catch { /* offline or endpoint down */ }
     })();
   }, []);
 
@@ -274,8 +279,6 @@ export default function Home() {
 
   const archiveNudge = getSetting("archiveNudge", "true") === "true";
 
-  // ---- Render ----
-
   return (
     <div className="flex h-screen flex-col">
       <Header
@@ -286,37 +289,39 @@ export default function Home() {
         onNewNote={() => void newNote()}
       />
 
-      <main className="flex-1 overflow-auto p-5" style={{ zoom: uiScale }}>
-        {loading && <p className="text-[var(--color-muted)]">Loading…</p>}
-        {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
+      <ErrorBoundary>
+        <main className="flex-1 overflow-auto p-5" style={{ zoom: uiScale }}>
+          {loading && <p className="text-[var(--color-muted)]">Loading…</p>}
+          {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
 
-        {view === "wall" && (
-          <Wall
-            items={items}
-            tags={tags}
-            search={search}
-            filter={filter}
-            archiveNudge={archiveNudge}
-            onFilterChange={(f) => dispatch({ type: "SET_FILTER", filter: f })}
-            onSearchChange={(s) => dispatch({ type: "SET_SEARCH", search: s })}
-            onEdit={(item) => dispatch({ type: "EDIT_ITEM", item })}
-          />
-        )}
+          {view === "wall" && (
+            <Wall
+              items={items}
+              tags={tags}
+              search={search}
+              filter={filter}
+              archiveNudge={archiveNudge}
+              onFilterChange={(f) => dispatch({ type: "SET_FILTER", filter: f })}
+              onSearchChange={(s) => dispatch({ type: "SET_SEARCH", search: s })}
+              onEdit={(item) => dispatch({ type: "EDIT_ITEM", item })}
+            />
+          )}
 
-        {view === "board" && (
-          <Board items={items} onOpen={(item) => dispatch({ type: "EDIT_ITEM", item })} onChanged={refresh} />
-        )}
+          {view === "board" && (
+            <Board items={items} onOpen={(item) => dispatch({ type: "EDIT_ITEM", item })} onChanged={refresh} />
+          )}
 
-        {view === "today" && (
-          <Today items={items} onOpen={(item) => dispatch({ type: "EDIT_ITEM", item })} onChanged={refresh} onCreateDailyNote={createDailyNote} />
-        )}
+          {view === "today" && (
+            <Today items={items} onOpen={(item) => dispatch({ type: "EDIT_ITEM", item })} onChanged={refresh} onCreateDailyNote={createDailyNote} />
+          )}
 
-        {view === "templates" && <Templates onChanged={refresh} onOpenItem={(item) => dispatch({ type: "EDIT_ITEM", item })} />}
+          {view === "templates" && <Templates onChanged={refresh} onOpenItem={(item) => dispatch({ type: "EDIT_ITEM", item })} />}
 
-        {view === "settings" && <Settings onChanged={refresh} />}
+          {view === "settings" && <Settings onChanged={refresh} />}
 
-        <ArchiveList items={archived} onUnarchive={unarchive} />
-      </main>
+          <ArchiveList items={archived} onUnarchive={unarchive} />
+        </main>
+      </ErrorBoundary>
 
       {editing && (
         <ItemDrawer

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { getStroke } from "perfect-freehand";
-import { api } from "@/lib/tauri";
 
 type Pt = { x: number; y: number; p: number };
 type Obj =
@@ -42,34 +41,33 @@ export default function DrawingEditor({ itemTitle, initial, onDrawingChange, reg
       return [];
     }
   });
-  const [undoStack, setUndoStack] = useState<Obj[][]>([]);
-  const [redoStack, setRedoStack] = useState<Obj[][]>([]);
+  const [, setUndoStack] = useState<Obj[][]>([]);
+  const [, setRedoStack] = useState<Obj[][]>([]);
   const [drawing, setDrawing] = useState(false);
   const currentRef = useRef<Obj | null>(null);
   const [textInput, setTextInput] = useState<{ x: number; y: number } | null>(null);
   const [textValue, setTextValue] = useState("");
 
-  // Keep a synchronous copy so Save can read the very latest strokes/text
-  // even when React hasn't flushed a state update yet.
   const objectsRef = useRef(objects);
-  objectsRef.current = objects;
+  useEffect(() => { objectsRef.current = objects; });
   const flushRef = useRef<() => void>(() => {});
   const getRef = useRef<() => { json: string; thumb: string }>(() => ({ json: "", thumb: "" }));
 
   useEffect(() => { if (textInput) textRef.current?.focus(); }, [textInput]);
 
-  const scale = () => {
+  const [currentScale, setCurrentScale] = useState(1);
+  const computeScale = useCallback(() => {
     const c = containerRef.current;
     if (!c) return 1;
     const cs = getComputedStyle(c);
     const px = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
     const py = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
     return Math.min((c.clientWidth - px) / W, (c.clientHeight - py) / H);
-  };
+  }, []);
 
   const toLogical = (e: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect();
-    const s = scale();
+    const s = computeScale();
     return { x: (e.clientX - rect.left) / s, y: (e.clientY - rect.top) / s, p: e.pressure || 0.5 };
   };
 
@@ -78,7 +76,7 @@ export default function DrawingEditor({ itemTitle, initial, onDrawingChange, reg
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const s = scale();
+    const s = computeScale();
     ctx.setTransform(s, 0, 0, s, 0, 0);
     ctx.clearRect(0, 0, W, H);
     // paper background
@@ -174,7 +172,7 @@ export default function DrawingEditor({ itemTitle, initial, onDrawingChange, reg
       }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-  }, [objects]);
+  }, [objects, computeScale]);
 
   useEffect(() => { render(); }, [render, tool, color, size]);
 
@@ -184,15 +182,19 @@ export default function DrawingEditor({ itemTitle, initial, onDrawingChange, reg
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setContainerTick((n) => n + 1));
+    const observer = new ResizeObserver(() => {
+      setContainerTick((n) => n + 1);
+      setCurrentScale(computeScale());
+    });
     observer.observe(el);
+    setCurrentScale(computeScale());
     return () => observer.disconnect();
-  }, []);
+  }, [computeScale]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const s = scale();
+    const s = computeScale();
     canvas.width = W * s;
     canvas.height = H * s;
     canvas.style.width = `${W * s}px`;
@@ -203,7 +205,7 @@ export default function DrawingEditor({ itemTitle, initial, onDrawingChange, reg
   // Report committed drawing changes to the parent so its single Save button
   // can persist the sketch together with the card body.
   const changeRef = useRef(onDrawingChange);
-  changeRef.current = onDrawingChange;
+  useEffect(() => { changeRef.current = onDrawingChange; });
   const signatureRef = useRef(JSON.stringify(objects));
   useEffect(() => {
     const json = JSON.stringify({ v: 1, w: W, h: H, objects });
@@ -231,9 +233,9 @@ export default function DrawingEditor({ itemTitle, initial, onDrawingChange, reg
     }
     pushUndo();
     if (tool === "rect" || tool === "ellipse" || tool === "line" || tool === "arrow") {
-      currentRef.current = { id: crypto.randomUUID(), type: "shape", shape: tool as any, color, size: SIZES[size], x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+      currentRef.current = { id: crypto.randomUUID(), type: "shape", shape: tool as "rect" | "ellipse" | "line" | "arrow", color, size: SIZES[size], x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
     } else {
-      currentRef.current = { id: crypto.randomUUID(), type: "stroke", tool: tool as any, color, size: SIZES[size], points: [pt] };
+      currentRef.current = { id: crypto.randomUUID(), type: "stroke", tool: tool as "pen" | "highlighter" | "eraser", color, size: SIZES[size], points: [pt] };
     }
     setDrawing(true);
   }
@@ -325,16 +327,16 @@ export default function DrawingEditor({ itemTitle, initial, onDrawingChange, reg
     setTextValue("");
   }
 
-  flushRef.current = () => { if (textInput) commitText(); };
-  getRef.current = () => {
-    const canvas = canvasRef.current;
-    const thumb = canvas ? canvas.toDataURL("image/webp", 0.82).split(",")[1] || "" : "";
-    return { json: JSON.stringify({ v: 1, w: W, h: H, objects: objectsRef.current }), thumb };
-  };
   useEffect(() => {
+    flushRef.current = () => { if (textInput) commitText(); };
+    getRef.current = () => {
+      const canvas = canvasRef.current;
+      const thumb = canvas ? canvas.toDataURL("image/webp", 0.82).split(",")[1] || "" : "";
+      return { json: JSON.stringify({ v: 1, w: W, h: H, objects: objectsRef.current }), thumb };
+    };
     registerFlush?.(() => flushRef.current());
     registerGet?.(() => getRef.current());
-  }, [registerFlush, registerGet]);
+  });
 
   const pill = embedded
     ? "rounded-full px-2.5 py-1 text-[11px] transition"
@@ -410,7 +412,7 @@ export default function DrawingEditor({ itemTitle, initial, onDrawingChange, reg
             onBlur={commitText}
             onKeyDown={(e) => { if (e.key === "Enter") commitText(); if (e.key === "Escape") { setTextInput(null); setTextValue(""); } }}
             className="absolute rounded border border-[var(--color-status-progress)] bg-white px-1 text-sm outline-none"
-            style={{ left: textInput.x * scale(), top: textInput.y * scale(), transform: "translate(0, -100%)" }}
+            style={{ left: textInput.x * currentScale, top: textInput.y * currentScale, transform: "translate(0, -100%)" }}
           />
         )}
       </div>

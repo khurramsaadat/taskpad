@@ -54,16 +54,6 @@ function SortableCard({ item, onOpen }: { item: Item; onOpen: (i: Item) => void 
   );
 }
 
-function colorFor(status: Item["status"]) {
-  switch (status) {
-    case "todo": return "var(--color-status-todo)";
-    case "in_progress": return "var(--color-status-progress)";
-    case "waiting": return "var(--color-status-waiting)";
-    case "done": return "var(--color-status-done)";
-    default: return "var(--color-muted)";
-  }
-}
-
 function DroppableColumn({ id, children }: { id: string; children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
