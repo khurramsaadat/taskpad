@@ -123,6 +123,7 @@ interface Props {
   initialHtml: string | null;
   initialPlain: string;
   onChange: (html: string, plain: string) => void;
+  autoFocus?: boolean;
 }
 
 function plainToHtml(text: string): string {
@@ -130,7 +131,7 @@ function plainToHtml(text: string): string {
   return safe.split("\n").map((line) => `<p>${line || "&nbsp;"}</p>`).join("") || "<p></p>";
 }
 
-export default function RichEditor({ initialHtml, initialPlain, onChange }: Props) {
+export default function RichEditor({ initialHtml, initialPlain, onChange, autoFocus = false }: Props) {
   const [fonts, setFonts] = useState<string[]>(CURATED_FONTS);
   const [font, setFont] = useState(() => getSetting("handFont", DEFAULT_FONT));
   const [size, setSize] = useState("22px");
@@ -153,6 +154,7 @@ export default function RichEditor({ initialHtml, initialPlain, onChange }: Prop
 
   const editor = useEditor({
     immediatelyRender: false,
+    autofocus: autoFocus ? "end" : false,
     shouldRerenderOnTransaction: true,
     extensions: [
       StarterKit,

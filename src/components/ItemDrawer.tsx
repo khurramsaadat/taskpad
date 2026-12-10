@@ -341,6 +341,7 @@ export default function ItemDrawer({ item, onClose, onSaved, scale = 1, isNew = 
             {tab === "edit" && (
               <div className="flex min-h-0 flex-1 flex-col px-10 pb-7">
                 <RichEditor initialHtml={item.bodyHtml} initialPlain={item.body}
+                  autoFocus={isNew}
                   onChange={(html, plain) => {
                     bodyHtmlRef.current = html;
                     htmlDirtyRef.current = true;
