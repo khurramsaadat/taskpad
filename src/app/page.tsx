@@ -1,79 +1,92 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useReducer, useRef, useState, useCallback } from "react";
 import { api, isTauri } from "@/lib/tauri";
-import type { Item, ItemStatus } from "@/lib/types";
-import { parseCapture } from "@/lib/priority";
-import { cardColor, cardRotation } from "@/lib/card-colors";
-import { renderMarkdown } from "@/lib/markdown";
-import DOMPurify from "dompurify";
+import type { Item } from "@/lib/types";
+import type { ParsedCapture } from "@/lib/priority";
 import { getSetting, setSetting } from "@/lib/settings";
-import {
-  undoStore, recordCreate, recordArchive,
-} from "@/lib/undo";
-import ItemDrawer from "@/components/ItemDrawer";
+import { undoStore, recordCreate, recordArchive } from "@/lib/undo";
+import { appReducer, createInitialState, type View } from "@/hooks/useAppReducer";
+
+import Header from "@/components/Header";
+import Wall from "@/components/Wall";
 import Board from "@/components/Board";
 import Today from "@/components/Today";
 import Templates from "@/components/Templates";
 import Settings from "@/components/Settings";
-import CommandPalette, { type View } from "@/components/CommandPalette";
+import ItemDrawer from "@/components/ItemDrawer";
+import CommandPalette from "@/components/CommandPalette";
+import CaptureModal from "@/components/CaptureModal";
+import Toast, { type UndoSnapshot } from "@/components/Toast";
+import WhatsNew from "@/components/WhatsNew";
+import ArchiveList from "@/components/ArchiveList";
 import pkg from "../../package.json";
 
-type Filter = "all" | "checklists" | "sketches";
-
 export default function Home() {
-  const [items, setItems] = useState<Item[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<"wall" | "board" | "today" | "templates" | "settings">("wall");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [search, setSearch] = useState("");
-  const [editing, setEditing] = useState<Item | null>(null);
-  const [newNoteId, setNewNoteId] = useState<number | null>(null);
-  const [archived, setArchived] = useState<Item[]>([]);
-  const [captureKind, setCaptureKind] = useState<"note" | "task" | null>(null);
-  const [captureTitle, setCaptureTitle] = useState("");
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-  const [settingsVersion, setSettingsVersion] = useState(0);
-  const [whatsNew, setWhatsNew] = useState(false);
-  const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false, lastLabel: "", redoLabel: "" });
-  const [tags, setTags] = useState<import("@/lib/types").Tag[]>([]);
-  const [uiScale, setUiScale] = useState(Number(getSetting("uiScale", "1")) || 1);
+  const [state, dispatch] = useReducer(appReducer, undefined, createInitialState);
+  const {
+    items, archived, tags, loading, error, view, filter, search,
+    editing, newNoteId, captureKind, paletteOpen, toast, whatsNew, uiScale,
+  } = state;
+
+  const [undoState, setUndoState] = useState<UndoSnapshot>(
+    { canUndo: false, canRedo: false, lastLabel: "", redoLabel: "" },
+  );
+
+  // Always-current ref so the keyboard handler never sees stale state
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // ---- Data fetching ----
 
   const refresh = useCallback(async () => {
     try {
-      const list = await api.items.list({ view: "wall" });
-      setItems(list);
-      const arc = await api.items.list({ view: "archive" });
-      setArchived(arc);
-      setTags(await api.tags.list());
-      setError(null);
+      const [list, arc, tagList] = await Promise.all([
+        api.items.list({ view: "wall" }),
+        api.items.list({ view: "archive" }),
+        api.tags.list(),
+      ]);
+      dispatch({ type: "SET_DATA", items: list, archived: arc, tags: tagList });
     } catch (e) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
+      dispatch({ type: "SET_ERROR", error: String(e) });
     }
   }, []);
 
-  useEffect(() => {
-    setLoading(true);
-    refresh();
-  }, [refresh]);
+  useEffect(() => { refresh(); }, [refresh]);
 
-  async function doUndo() {
+  // ---- Undo / Redo (stable callbacks — only depend on refresh which is stable) ----
+
+  const doUndo = useCallback(async () => {
     const label = undoStore.lastLabel();
     await undoStore.undo();
-    setToast(`Undid ${label ?? "last action"}`);
+    dispatch({ type: "TOAST", message: `Undid ${label ?? "last action"}` });
     await refresh();
-  }
+  }, [refresh]);
 
-  async function doRedo() {
+  const doRedo = useCallback(async () => {
     const label = undoStore.redoLabel();
     await undoStore.redo();
-    setToast(`Redid ${label ?? "last action"}`);
+    dispatch({ type: "TOAST", message: `Redid ${label ?? "last action"}` });
     await refresh();
-  }
+  }, [refresh]);
+
+  const newNote = useCallback(async () => {
+    const s = stateRef.current;
+    if (s.editing || s.captureKind || s.paletteOpen) return;
+    try {
+      const created = await api.items.create({ kind: "note", title: "", body: "" });
+      recordCreate(created);
+      dispatch({ type: "EDIT_ITEM", item: created, newNoteId: created.id });
+      await refresh();
+    } catch (e) {
+      dispatch({ type: "TOAST", message: String(e) });
+    }
+  }, [refresh]);
+
+  // ---- Keyboard shortcuts (single listener, reads latest state via refs) ----
+
+  const actionsRef = useRef({ doUndo, doRedo, newNote });
+  actionsRef.current = { doUndo, doRedo, newNote };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -86,125 +99,40 @@ export default function Home() {
         target.tagName === "SELECT" ||
         !!target.closest("[contenteditable='true']")
       );
+
       if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
-        if (e.shiftKey) doRedo(); else doUndo();
+        if (e.shiftKey) void actionsRef.current.doRedo();
+        else void actionsRef.current.doUndo();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setPaletteOpen((v) => !v);
+        dispatch({ type: "TOGGLE_PALETTE" });
       } else if (!typing && e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        void newNote();
+        void actionsRef.current.newNote();
       } else if (!typing && e.key === "/") {
         e.preventDefault();
-        setPaletteOpen(true);
+        dispatch({ type: "SET_PALETTE", open: true });
       } else if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+" || e.key === "-")) {
         e.preventDefault();
-        setUiScale((prev) => {
-          const next = Math.min(1.5, Math.max(0.8,
-            Math.round((prev + (e.key === "-" ? -0.1 : 0.1)) * 10) / 10));
-          setSetting("uiScale", String(next));
-          setToast(`Zoom ${Math.round(next * 100)}%`);
-          return next;
-        });
+        const prev = stateRef.current.uiScale;
+        const next = Math.min(1.5, Math.max(0.8,
+          Math.round((prev + (e.key === "-" ? -0.1 : 0.1)) * 10) / 10));
+        setSetting("uiScale", String(next));
+        dispatch({ type: "SET_SCALE", scale: next });
+        dispatch({ type: "TOAST", message: `Zoom ${Math.round(next * 100)}%` });
       } else if ((e.ctrlKey || e.metaKey) && e.key === "0") {
         e.preventDefault();
         setSetting("uiScale", "1");
-        setUiScale(1);
-        setToast("Zoom 100%");
+        dispatch({ type: "SET_SCALE", scale: 1 });
+        dispatch({ type: "TOAST", message: "Zoom 100%" });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, captureKind, paletteOpen]);
+  }, []);
 
-  const filtered = useMemo(() => {
-    let list = items;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (i) => i.title.toLowerCase().includes(q) || i.body.toLowerCase().includes(q),
-      );
-    }
-    switch (filter) {
-      case "checklists":
-        return list.filter((i) => i.checklistCount > 0);
-      case "sketches":
-        return list.filter((i) => !!i.drawing);
-      default:
-        return list;
-    }
-  }, [items, filter, search]);
-
-  const archiveNudge = getSetting("archiveNudge", "true") === "true";
-  const staleNotes = useMemo(() => {
-    if (!archiveNudge) return [];
-    const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
-    return items.filter((i) => i.kind === "note" && i.createdAt < cutoff);
-  }, [items, archiveNudge, settingsVersion]);
-
-  function openCapture(kind?: "note" | "task") {
-    const chosen = kind ?? (getSetting("captureDefault", "note") === "task" ? "task" : "note");
-    setSetting("captureDefault", chosen);
-    setCaptureTitle("");
-    setCaptureKind(chosen);
-  }
-
-  async function newNote() {
-    if (editing || captureKind || paletteOpen) return;
-    try {
-      const created = await api.items.create({ kind: "note", title: "", body: "" });
-      recordCreate(created);
-      setNewNoteId(created.id);
-      await refresh();
-      setEditing(created);
-    } catch (e) {
-      setToast(String(e));
-    }
-  }
-
-  const parsedCapture = useMemo(() => parseCapture(captureTitle), [captureTitle]);
-
-  async function submitCapture() {
-    const p = parsedCapture;
-    if (!p.title || !captureKind) return;
-    const created = await api.items.create({
-      kind: captureKind,
-      title: p.title,
-      body: "",
-      status: captureKind === "task" ? "todo" : undefined,
-      priority: p.priority,
-      dueOn: p.dueOn ?? undefined,
-      followUpOn: p.followUpOn ?? undefined,
-      waitingOn: p.waitingOn ?? undefined,
-    });
-    if (created && p.tags.length > 0) {
-      const ids: number[] = [];
-      for (const name of p.tags) {
-        const t = await api.tags.create(name);
-        ids.push(t.id);
-      }
-      await api.tags.setForItem(created.id, ids);
-    }
-    if (created) recordCreate(created);
-    setCaptureKind(null);
-    setCaptureTitle("");
-    await refresh();
-  }
-
-  async function checkUpdates() {
-    if (!isTauri) {
-      setToast("Updates are managed by the installed desktop app.");
-      return;
-    }
-    try {
-      const { check } = await import("@tauri-apps/plugin-updater");
-      const u = await check();
-      setToast(u ? `Update ${u.version} available — open Settings to install.` : "You're on the latest version.");
-    } catch (e) {
-      setToast(String(e));
-    }
-  }
+  // ---- Daily notes ----
 
   useEffect(() => {
     if (getSetting("dailyNotes", "false") !== "true" || items.length === 0) return;
@@ -212,10 +140,12 @@ export default function Home() {
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     if (items.some((i) => i.kind === "note" && i.title === today)) return;
     api.items.create({ kind: "note", title: today, body: "# " + today + "\n\n- " }).then((created) => {
-      if (getSetting("openDailyNote", "false") === "true") setEditing(created);
+      if (getSetting("openDailyNote", "false") === "true") dispatch({ type: "EDIT_ITEM", item: created });
       refresh();
     }).catch(() => {});
   }, [items, refresh]);
+
+  // ---- Auto update check ----
 
   useEffect(() => {
     if (!isTauri || getSetting("autoUpdateCheck", "true") !== "true") return;
@@ -223,20 +153,24 @@ export default function Home() {
       try {
         const { check } = await import("@tauri-apps/plugin-updater");
         const u = await check();
-        if (u) setToast(`Update ${u.version} available — open Settings to install.`);
+        if (u) dispatch({ type: "TOAST", message: `Update ${u.version} available — open Settings to install.` });
       } catch {
         // offline or endpoint down — silent
       }
     })();
   }, []);
 
+  // ---- What's new ----
+
   useEffect(() => {
     if (getSetting("showWhatsNew", "true") !== "true") return;
     const seen = getSetting("whatsNewSeen", "");
     if (seen === pkg.version) return;
-    setWhatsNew(true);
+    dispatch({ type: "SHOW_WHATS_NEW", show: true });
     setSetting("whatsNewSeen", pkg.version);
   }, []);
+
+  // ---- Undo store subscription ----
 
   useEffect(() => {
     undoStore.setEnabled(getSetting("undoEnabled", "true") === "true");
@@ -247,14 +181,15 @@ export default function Home() {
       redoLabel: undoStore.redoLabel() ?? "",
     });
     sync();
-    const unsub = undoStore.subscribe(sync);
-    return unsub;
+    return undoStore.subscribe(sync);
   }, []);
+
+  // ---- Settings listener ----
 
   useEffect(() => {
     const update = () => {
       undoStore.setEnabled(getSetting("undoEnabled", "true") === "true");
-      setSettingsVersion((v) => v + 1);
+      dispatch({ type: "BUMP_SETTINGS" });
     };
     window.addEventListener("storage", update);
     window.addEventListener("taskpad-settings", update);
@@ -264,21 +199,70 @@ export default function Home() {
     };
   }, []);
 
+  // ---- Toast auto-dismiss ----
+
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 4000);
+    const t = window.setTimeout(() => dispatch({ type: "TOAST", message: null }), 4000);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  // ---- Actions ----
+
+  function openCapture(kind?: "note" | "task") {
+    const chosen = kind ?? (getSetting("captureDefault", "note") === "task" ? "task" : "note");
+    setSetting("captureDefault", chosen);
+    dispatch({ type: "OPEN_CAPTURE", kind: chosen });
+  }
+
+  async function submitCapture(parsed: ParsedCapture, kind: "note" | "task") {
+    if (!parsed.title) return;
+    const created = await api.items.create({
+      kind,
+      title: parsed.title,
+      body: "",
+      status: kind === "task" ? "todo" : undefined,
+      priority: parsed.priority,
+      dueOn: parsed.dueOn ?? undefined,
+      followUpOn: parsed.followUpOn ?? undefined,
+      waitingOn: parsed.waitingOn ?? undefined,
+    });
+    if (created && parsed.tags.length > 0) {
+      const ids: number[] = [];
+      for (const name of parsed.tags) {
+        const t = await api.tags.create(name);
+        ids.push(t.id);
+      }
+      await api.tags.setForItem(created.id, ids);
+    }
+    if (created) recordCreate(created);
+    dispatch({ type: "CLOSE_CAPTURE" });
+    await refresh();
+  }
+
+  async function checkUpdates() {
+    if (!isTauri) {
+      dispatch({ type: "TOAST", message: "Updates are managed by the installed desktop app." });
+      return;
+    }
+    try {
+      const { check } = await import("@tauri-apps/plugin-updater");
+      const u = await check();
+      dispatch({ type: "TOAST", message: u ? `Update ${u.version} available — open Settings to install.` : "You're on the latest version." });
+    } catch (e) {
+      dispatch({ type: "TOAST", message: String(e) });
+    }
+  }
 
   async function createDailyNote() {
     const d = new Date();
     d.setDate(d.getDate() + 1);
     const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const existing = items.find((i) => i.kind === "note" && i.title === tomorrow);
-    if (existing) { setEditing(existing); return; }
+    if (existing) { dispatch({ type: "EDIT_ITEM", item: existing }); return; }
     const created = await api.items.create({ kind: "note", title: tomorrow, body: `# ${tomorrow}\n\n- ` });
     recordCreate(created);
-    setEditing(created);
+    dispatch({ type: "EDIT_ITEM", item: created });
     await refresh();
   }
 
@@ -288,166 +272,50 @@ export default function Home() {
     await refresh();
   }
 
+  const archiveNudge = getSetting("archiveNudge", "true") === "true";
+
+  // ---- Render ----
+
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b border-[var(--color-line)] px-5 py-3">
-        <span className="flex items-center gap-2">
-          <img src="/favicon-32x32.png" alt="" className="h-7 w-7 rounded-md" />
-          <span className="text-lg font-bold tracking-tight">Taskpad</span>
-        </span>
-        <nav className="flex gap-1 rounded-lg bg-[var(--color-card)] p-1 text-sm">
-          {(["wall", "board", "today", "templates", "settings"] as const).map((v) => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              className={`rounded-md px-3 py-1 capitalize transition ${
-                view === v
-                  ? "bg-[var(--color-paper)] font-semibold shadow-sm"
-                  : "text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-              }`}
-            >
-              {v}
-            </button>
-          ))}
-        </nav>
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search…"
-          className="ml-2 w-48 rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-1.5 text-sm outline-none focus:border-[var(--color-status-progress)]"
-        />
-        <div className="ml-auto flex gap-2">
-          <button onClick={() => void newNote()} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)]">
-            + Add
-          </button>
-        </div>
-      </header>
+      <Header
+        view={view}
+        search={search}
+        onViewChange={(v) => dispatch({ type: "SET_VIEW", view: v })}
+        onSearchChange={(s) => dispatch({ type: "SET_SEARCH", search: s })}
+        onNewNote={() => void newNote()}
+      />
 
       <main className="flex-1 overflow-auto p-5" style={{ zoom: uiScale }}>
         {loading && <p className="text-[var(--color-muted)]">Loading…</p>}
         {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
 
         {view === "wall" && (
-          <>
-            {staleNotes.length > 0 && (
-              <div className="mb-4 rounded-lg border border-[var(--color-status-waiting)]/40 bg-[var(--color-status-waiting)]/10 p-3 text-sm">
-                <strong>{staleNotes.length} note{staleNotes.length > 1 ? "s" : ""}</strong> untouched
-                for over 60 days.{" "}
-                <button
-                  onClick={() => setFilter("all")}
-                  className="underline"
-                >
-                  Review
-                </button>
-              </div>
-            )}
-
-            {(tags.some((t) => t.name.startsWith("@")) || tags.some((t) => t.name.startsWith("+"))) && (
-              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-[var(--color-card)]/60 p-2 text-xs">
-                {(["@", "+"] as const).map((prefix) => {
-                  const group = tags.filter((t) => t.name.startsWith(prefix));
-                  if (group.length === 0) return null;
-                  return (
-                    <div key={prefix} className="flex flex-wrap items-center gap-1">
-                      <span className="font-bold uppercase tracking-wider text-[var(--color-muted)]">
-                        {prefix === "@" ? "Contexts" : "Spaces"}
-                      </span>
-                      {group.map((t) => (
-                        <button
-                          key={t.id}
-                          onClick={() => setSearch(t.name)}
-                          className={`rounded-full border px-2 py-0.5 ${search === t.name ? "border-[var(--color-status-progress)]" : "border-[var(--color-line)]"}`}
-                        >
-                          {t.name}
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="mb-4 flex flex-wrap gap-2">
-              {(["all", "checklists", "sketches"] as Filter[]).map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                    filter === f
-                      ? "bg-[var(--color-ink)] text-[var(--color-paper)]"
-                      : "bg-[var(--color-card)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                  }`}
-                >
-                  {f === "all" ? "All" : f === "checklists" ? "Checklists" : "Sketches"}
-                  {f === "all" ? ` · ${items.length}` : ""}
-                </button>
-              ))}
-            </div>
-
-            {filtered.length === 0 && !loading && (
-              <p className="text-[var(--color-muted)]">Nothing matches this filter.</p>
-            )}
-
-            <div className="columns-2 gap-3 md:columns-3 lg:columns-4 xl:columns-5 2xl:columns-6">
-              {filtered.map((item) => (
-                <article
-                  key={item.id}
-                  onDoubleClick={() => setEditing(item)}
-                  className="sticky group mb-4 break-inside-avoid border border-black/10 p-4"
-                  style={{ background: cardColor(item), transform: `rotate(${cardRotation(item)})` }}
-                >
-                  <div className="mb-2 flex items-start justify-end text-black">
-                    <span className="text-[10px]" title={`Edited ${new Date(item.updatedAt).toLocaleString()}`}>
-                      {new Date(item.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-                    </span>
-                  </div>
-                  {item.bodyHtml ? (
-                    <div className="card-body font-hand text-[15px] leading-relaxed text-black"
-                      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(item.bodyHtml) }} />
-                  ) : item.body ? (
-                    <div className="card-body font-hand text-[15px] leading-relaxed text-black"
-                      dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body) }} />
-                  ) : null}
-                  {item.drawingThumb && (
-                    <img
-                      src={`data:image/webp;base64,${item.drawingThumb}`}
-                      alt="sketch"
-                      className="mt-2 w-full rounded-md border border-[var(--color-line)]"
-                    />
-                  )}
-                </article>
-              ))}
-            </div>
-          </>
+          <Wall
+            items={items}
+            tags={tags}
+            search={search}
+            filter={filter}
+            archiveNudge={archiveNudge}
+            onFilterChange={(f) => dispatch({ type: "SET_FILTER", filter: f })}
+            onSearchChange={(s) => dispatch({ type: "SET_SEARCH", search: s })}
+            onEdit={(item) => dispatch({ type: "EDIT_ITEM", item })}
+          />
         )}
 
         {view === "board" && (
-          <Board items={items} onOpen={setEditing} onChanged={refresh} />
+          <Board items={items} onOpen={(item) => dispatch({ type: "EDIT_ITEM", item })} onChanged={refresh} />
         )}
 
         {view === "today" && (
-          <Today items={items} onOpen={setEditing} onChanged={refresh} onCreateDailyNote={createDailyNote} />
+          <Today items={items} onOpen={(item) => dispatch({ type: "EDIT_ITEM", item })} onChanged={refresh} onCreateDailyNote={createDailyNote} />
         )}
 
-        {view === "templates" && <Templates onChanged={refresh} onOpenItem={setEditing} />}
+        {view === "templates" && <Templates onChanged={refresh} onOpenItem={(item) => dispatch({ type: "EDIT_ITEM", item })} />}
 
         {view === "settings" && <Settings onChanged={refresh} />}
 
-        {archived.length > 0 && (
-          <details className="mt-6">
-            <summary className="cursor-pointer text-sm text-[var(--color-muted)]">
-              Archive ({archived.length})
-            </summary>
-            <div className="mt-2 space-y-2">
-              {archived.map((item) => (
-                <div key={item.id} className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] p-3 text-sm">
-                  <span>{item.title}</span>
-                  <button onClick={() => unarchive(item)} className="text-xs text-[var(--color-status-progress)]">Restore</button>
-                </div>
-              ))}
-            </div>
-          </details>
-        )}
+        <ArchiveList items={archived} onUnarchive={unarchive} />
       </main>
 
       {editing && (
@@ -455,98 +323,39 @@ export default function Home() {
           key={editing.id}
           item={editing}
           isNew={newNoteId === editing.id}
-          onClose={() => { setEditing(null); setNewNoteId(null); }}
-          onSaved={() => { refresh(); }}
+          onClose={() => dispatch({ type: "EDIT_ITEM", item: null })}
+          onSaved={refresh}
           scale={uiScale}
         />
       )}
 
       {captureKind && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-[var(--color-card)] p-5 shadow-2xl">
-            <h2 className="mb-3 font-semibold">New {captureKind}</h2>
-            <div className="mb-3 flex gap-2" aria-label="Card type">
-              {(["note", "task"] as const).map((k) => (
-                <button key={k}
-                  onClick={() => { setCaptureKind(k); setSetting("captureDefault", k); }}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                    captureKind === k
-                      ? "bg-[var(--color-ink)] text-[var(--color-paper)]"
-                      : "bg-[var(--color-card)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                  }`}>
-                  {k === "note" ? "Note" : "Task"}
-                </button>
-              ))}
-            </div>
-            <input
-              autoFocus
-              value={captureTitle}
-              onChange={(e) => setCaptureTitle(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") submitCapture(); }}
-              placeholder="e.g. laundry Friday @home"
-              className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-paper)] px-3 py-2 text-sm outline-none focus:border-[var(--color-status-progress)]"
-            />
-            {captureTitle.trim() && (
-              <div className="mt-3 rounded-lg bg-[var(--color-paper)] p-2 text-xs">
-                <div className="font-medium">{parsedCapture.title || "…"}</div>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {parsedCapture.dueOn && <span className="rounded bg-[var(--color-card)] px-1.5 py-0.5">due {parsedCapture.dueOn}</span>}
-                  {parsedCapture.followUpOn && <span className="rounded bg-[var(--color-card)] px-1.5 py-0.5">check {parsedCapture.followUpOn}</span>}
-                  {parsedCapture.waitingOn && <span className="rounded bg-[var(--color-card)] px-1.5 py-0.5">~{parsedCapture.waitingOn}</span>}
-                  {parsedCapture.tags.map((t) => <span key={t} className="rounded bg-[var(--color-card)] px-1.5 py-0.5">{t}</span>)}
-                </div>
-              </div>
-            )}
-            <p className="mt-2 text-[10px] text-[var(--color-muted)]">
-              @context · +project · #tag · ~waiting · Friday · +3d · due:today · check:tomorrow
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setCaptureKind(null)} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm">Cancel</button>
-              <button onClick={submitCapture} disabled={!captureTitle.trim()} className="rounded-lg bg-[var(--color-ink)] px-3 py-1.5 text-sm font-medium text-[var(--color-paper)] disabled:opacity-50">Add</button>
-            </div>
-          </div>
-        </div>
+        <CaptureModal
+          initialKind={captureKind}
+          onClose={() => dispatch({ type: "CLOSE_CAPTURE" })}
+          onSubmit={submitCapture}
+        />
       )}
 
       {paletteOpen && (
         <CommandPalette
           items={items}
-          onClose={() => setPaletteOpen(false)}
-          onOpenItem={(item) => setEditing(item)}
+          onClose={() => dispatch({ type: "SET_PALETTE", open: false })}
+          onOpenItem={(item) => dispatch({ type: "EDIT_ITEM", item })}
           onNew={(kind) => openCapture(kind)}
-          onSetView={(v) => setView(v as typeof view)}
+          onSetView={(v) => dispatch({ type: "SET_VIEW", view: v as View })}
           onCheckUpdates={checkUpdates}
         />
       )}
 
-      {whatsNew && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[var(--color-card)] p-5 shadow-2xl">
-            <h2 className="mb-1 text-lg font-bold">What's new in {pkg.version}</h2>
-            <p className="mb-3 text-xs text-[var(--color-muted)]">Shown once. Turn this off in Settings → Features.</p>
-            <ul className="mb-4 space-y-1 text-sm text-[var(--color-ink-soft)]">
-              <li>• Paste, drop or insert screenshots straight into a note</li>
-              <li>• Resize, rotate and crop images inside the card</li>
-              <li>• Undo now edits the text instead of the note</li>
-              <li>• Escape no longer throws away a draft mid-sentence</li>
-            </ul>
-            <button onClick={() => setWhatsNew(false)} className="w-full rounded-lg bg-[var(--color-ink)] px-3 py-2 text-sm font-medium text-[var(--color-paper)]">Got it</button>
-          </div>
-        </div>
-      )}
+      {whatsNew && <WhatsNew version={pkg.version} onClose={() => dispatch({ type: "SHOW_WHATS_NEW", show: false })} />}
 
       {toast && (
-        <div className="fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-lg bg-[var(--color-ink)] px-4 py-2 text-sm text-[var(--color-paper)] shadow-lg">
-          <span>{toast}</span>
-          {(undoState.canUndo || undoState.canRedo) && (
-            <button
-              onClick={() => { if (undoState.canUndo) doUndo(); else if (undoState.canRedo) doRedo(); }}
-              className="rounded bg-[var(--color-paper)] px-2 py-0.5 text-xs font-semibold text-[var(--color-ink)]"
-            >
-              {undoState.canUndo ? "Undo" : "Redo"}
-            </button>
-          )}
-        </div>
+        <Toast
+          message={toast}
+          undoState={undoState}
+          onUndoRedo={() => { if (undoState.canUndo) void doUndo(); else if (undoState.canRedo) void doRedo(); }}
+        />
       )}
     </div>
   );
