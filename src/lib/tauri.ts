@@ -47,8 +47,6 @@ export const api = {
       call<Item>("archive_item", { id }, () => browser.items.archive(id)),
     delete: (id: number) =>
       call<void>("delete_item", { id }, () => browser.items.delete(id)),
-    setPosition: (id: number, posX: number, posY: number, zIndex: number) =>
-      call<void>("set_item_position", { id, posX, posY, zIndex }, () => browser.items.setPosition(id, posX, posY, zIndex)),
     reorder: (id: number, beforeId: number | null, status?: string) =>
       call<void>("reorder_item", { id, status: status ?? null, beforeId }, () => browser.items.reorder(id, beforeId, status)),
   },

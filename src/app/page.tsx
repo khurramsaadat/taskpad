@@ -304,7 +304,6 @@ export default function Home() {
               onFilterChange={(f) => dispatch({ type: "SET_FILTER", filter: f })}
               onSearchChange={(s) => dispatch({ type: "SET_SEARCH", search: s })}
               onEdit={(item) => dispatch({ type: "EDIT_ITEM", item })}
-              onRefresh={refresh}
             />
           )}
 

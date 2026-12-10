@@ -53,7 +53,6 @@ function makeItem(p: Partial<Item> & { title: string }): Item {
     followUpNote: p.followUpNote ?? null, notifiedOn: p.notifiedOn ?? null,
     pinned: p.pinned ?? false, drawing: p.drawing ?? null, drawingThumb: normalizeThumb(p.drawingThumb),
     color: p.color || null,
-    posX: p.posX ?? null, posY: p.posY ?? null, zIndex: p.zIndex ?? 0,
     checklistCount: p.checklistCount ?? 0, completedAt: p.completedAt ?? null,
     archivedAt: p.archivedAt ?? null, templateId: p.templateId ?? null,
     occurrenceOn: p.occurrenceOn ?? null, sortOrder: p.sortOrder ?? 0,
@@ -126,9 +125,6 @@ function load(): State {
               drawingThumb: normalizeThumb(it.drawingThumb),
               color: it.color || null,
               bodyHtml: it.bodyHtml || null,
-              posX: typeof it.posX === "number" ? it.posX : null,
-              posY: typeof it.posY === "number" ? it.posY : null,
-              zIndex: typeof it.zIndex === "number" ? it.zIndex : 0,
             }))
           : [],
         checklists: Array.isArray(parsed.checklists) ? parsed.checklists : [],
@@ -268,15 +264,6 @@ export const browser = {
       s.items = s.items.filter((i) => i.id !== id);
       s.checklists = s.checklists.filter((c) => c.itemId !== id);
       s.itemTags = s.itemTags.filter(([a]) => a !== id);
-      save(s);
-    },
-    setPosition(id: number, posX: number, posY: number, zIndex: number): void {
-      const s = load();
-      const it = s.items.find((i) => i.id === id);
-      if (!it) return;
-      it.posX = posX;
-      it.posY = posY;
-      it.zIndex = zIndex;
       save(s);
     },
     reorder(id: number, beforeId: number | null, _status?: string): void { void _status;
@@ -421,7 +408,6 @@ export const browser = {
         due_on: i.dueOn, follow_up_on: i.followUpOn, follow_up_note: i.followUpNote,
         notified_on: i.notifiedOn, pinned: i.pinned ? 1 : 0, drawing: i.drawing,
         color: i.color,
-        pos_x: i.posX, pos_y: i.posY, z_index: i.zIndex,
         completed_at: i.completedAt, archived_at: i.archivedAt, template_id: i.templateId,
         occurrence_on: i.occurrenceOn, sort_order: i.sortOrder,
         created_at: i.createdAt, updated_at: i.updatedAt,
@@ -470,9 +456,6 @@ export const browser = {
           drawing: (g("drawing", "drawing") as string) ?? null,
           color: (g("color", "color") as string) || null,
           drawingThumb: normalizeThumb(g("drawing_thumb", "drawingThumb")),
-          posX: typeof g("pos_x", "posX") === "number" ? (g("pos_x", "posX") as number) : null,
-          posY: typeof g("pos_y", "posY") === "number" ? (g("pos_y", "posY") as number) : null,
-          zIndex: Number(g("z_index", "zIndex") ?? 0),
           completedAt: (g("completed_at", "completedAt") as number) ?? null,
           archivedAt: (g("archived_at", "archivedAt") as number) ?? null,
           templateId: (g("template_id", "templateId") as number) ?? null,

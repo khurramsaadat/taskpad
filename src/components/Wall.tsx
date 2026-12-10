@@ -4,7 +4,7 @@ import { useMemo, useState, useRef, useCallback, useEffect } from "react";
 import DOMPurify from "dompurify";
 import { cardColor, cardRotation } from "@/lib/card-colors";
 import { renderMarkdown } from "@/lib/markdown";
-import { api } from "@/lib/tauri";
+import { loadPositions, savePositions, saveOne, type PositionMap } from "@/lib/wall-positions";
 import type { Item, Tag } from "@/lib/types";
 import type { Filter } from "@/hooks/useAppReducer";
 
@@ -24,7 +24,6 @@ interface Props {
   onFilterChange: (f: Filter) => void;
   onSearchChange: (s: string) => void;
   onEdit: (item: Item) => void;
-  onRefresh: () => void;
 }
 
 interface DragState {
@@ -36,25 +35,44 @@ interface DragState {
   moved: boolean;
 }
 
-type Positions = Record<number, { x: number; y: number; z: number }>;
-
-function autoLayout(items: Item[]): Positions {
-  const positions: Positions = {};
+function initPositions(items: Item[]): PositionMap {
+  const saved = loadPositions();
+  const positions: PositionMap = {};
   let col = 0;
   let row = 0;
+  const usedSlots = new Set<string>();
+
+  // First pass: place items that already have saved positions
   for (const item of items) {
-    if (item.posX !== null && item.posY !== null) {
-      positions[item.id] = { x: item.posX, y: item.posY, z: item.zIndex };
-    } else {
-      positions[item.id] = { x: col * GAP_X, y: row * GAP_Y, z: item.zIndex };
-      col++;
-      if (col >= COLS) { col = 0; row++; }
+    if (saved[item.id]) {
+      positions[item.id] = saved[item.id];
+      const c = Math.round(saved[item.id].x / GAP_X);
+      const r = Math.round(saved[item.id].y / GAP_Y);
+      usedSlots.add(`${c},${r}`);
     }
   }
+
+  // Second pass: auto-layout items without saved positions
+  let needsSave = false;
+  for (const item of items) {
+    if (!positions[item.id]) {
+      while (usedSlots.has(`${col},${row}`)) {
+        col++;
+        if (col >= COLS) { col = 0; row++; }
+      }
+      positions[item.id] = { x: col * GAP_X, y: row * GAP_Y, z: 0 };
+      usedSlots.add(`${col},${row}`);
+      col++;
+      if (col >= COLS) { col = 0; row++; }
+      needsSave = true;
+    }
+  }
+
+  if (needsSave) savePositions(positions);
   return positions;
 }
 
-function canvasBounds(positions: Positions): { width: number; height: number } {
+function canvasBounds(positions: PositionMap): { width: number; height: number } {
   let maxX = 0;
   let maxY = 0;
   for (const p of Object.values(positions)) {
@@ -69,7 +87,7 @@ function canvasBounds(positions: Positions): { width: number; height: number } {
 
 export default function Wall({
   items, tags, search, filter, archiveNudge,
-  onFilterChange, onSearchChange, onEdit, onRefresh,
+  onFilterChange, onSearchChange, onEdit,
 }: Props) {
   const filtered = useMemo(() => {
     let list = items;
@@ -96,12 +114,9 @@ export default function Wall({
     return items.filter((i) => i.kind === "note" && i.createdAt < cutoff);
   }, [items, archiveNudge, mountedAt]);
 
-  // Position state: { [itemId]: { x, y, z } }
-  const [positions, setPositions] = useState<Positions>(() => autoLayout(filtered));
+  const [positions, setPositions] = useState<PositionMap>(() => initPositions(filtered));
   const [drag, setDrag] = useState<DragState | null>(null);
   const maxZRef = useRef(0);
-  const persistQueueRef = useRef<Map<number, { x: number; y: number; z: number }>>(new Map());
-  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Keep maxZ in sync
   useEffect(() => {
@@ -112,71 +127,37 @@ export default function Wall({
     maxZRef.current = max;
   }, [positions]);
 
-  // When filtered items change, merge new cards into positions (auto-layout newcomers)
+  // When filtered items change, merge new cards into positions
   useEffect(() => {
     setPositions((prev) => {
-      const next = { ...prev };
       let col = 0;
       let row = 0;
-      // Find next available grid slot
       const usedSlots = new Set<string>();
-      for (const p of Object.values(next)) {
+      for (const p of Object.values(prev)) {
         const c = Math.round(p.x / GAP_X);
         const r = Math.round(p.y / GAP_Y);
         usedSlots.add(`${c},${r}`);
       }
-      // Find first empty slot
-      const findSlot = (): { x: number; y: number } => {
-        while (usedSlots.has(`${col},${row}`)) {
-          col++;
-          if (col >= COLS) { col = 0; row++; }
-        }
-        usedSlots.add(`${col},${row}`);
-        return { x: col * GAP_X, y: row * GAP_Y };
-      };
 
       let changed = false;
+      const next = { ...prev };
       for (const item of filtered) {
         if (!next[item.id]) {
-          if (item.posX !== null && item.posY !== null) {
-            next[item.id] = { x: item.posX, y: item.posY, z: item.zIndex };
-          } else {
-            const slot = findSlot();
-            next[item.id] = { x: slot.x, y: slot.y, z: item.zIndex };
+          while (usedSlots.has(`${col},${row}`)) {
+            col++;
+            if (col >= COLS) { col = 0; row++; }
           }
+          next[item.id] = { x: col * GAP_X, y: row * GAP_Y, z: 0 };
+          usedSlots.add(`${col},${row}`);
+          col++;
+          if (col >= COLS) { col = 0; row++; }
           changed = true;
         }
       }
+      if (changed) savePositions(next);
       return changed ? next : prev;
     });
   }, [filtered]);
-
-  // Persist positions that need auto-layout to storage
-  useEffect(() => {
-    const needsPersist: Item[] = [];
-    for (const item of filtered) {
-      if (item.posX === null && item.posY === null && positions[item.id]) {
-        needsPersist.push(item);
-      }
-    }
-    if (needsPersist.length === 0) return;
-    for (const item of needsPersist) {
-      const p = positions[item.id];
-      if (p) {
-        void api.items.setPosition(item.id, p.x, p.y, p.z);
-      }
-    }
-  }, [filtered, positions]);
-
-  // Flush persist queue (batched saves during drag)
-  const flushPersistQueue = useCallback(() => {
-    const queue = persistQueueRef.current;
-    if (queue.size === 0) return;
-    for (const [id, pos] of queue.entries()) {
-      void api.items.setPosition(id, pos.x, pos.y, pos.z);
-    }
-    queue.clear();
-  }, []);
 
   // ---- Drag handlers ----
 
@@ -232,20 +213,12 @@ export default function Wall({
     (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
 
     const pos = positions[drag.id];
-    if (pos && drag.moved) {
-      persistQueueRef.current.set(drag.id, { x: pos.x, y: pos.y, z: pos.z });
-      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
-      flushTimerRef.current = setTimeout(() => {
-        flushPersistQueue();
-        onRefresh();
-      }, 300);
-    } else if (pos && !drag.moved) {
-      // No movement — persist the z-index bump
-      void api.items.setPosition(drag.id, pos.x, pos.y, pos.z);
+    if (pos) {
+      saveOne(drag.id, pos.x, pos.y, pos.z);
     }
 
     setDrag(null);
-  }, [drag, positions, flushPersistQueue, onRefresh]);
+  }, [drag, positions]);
 
   const bounds = useMemo(() => canvasBounds(positions), [positions]);
 
