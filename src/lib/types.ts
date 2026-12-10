@@ -26,6 +26,9 @@ export interface Item {
   archivedAt: number | null;
   templateId: number | null;
   occurrenceOn: string | null;
+  posX: number | null;
+  posY: number | null;
+  zIndex: number;
   sortOrder: number;
   createdAt: number;
   updatedAt: number;
@@ -46,6 +49,9 @@ export interface NewItem {
   followUpNote?: string;
   pinned?: boolean;
   color?: string | null;
+  posX?: number | null;
+  posY?: number | null;
+  zIndex?: number;
 }
 
 export interface ItemPatch {
@@ -64,6 +70,9 @@ export interface ItemPatch {
   pinned?: boolean;
   archived?: boolean;
   color?: string | null;
+  posX?: number | null;
+  posY?: number | null;
+  zIndex?: number;
 }
 
 export interface ItemFilter {
